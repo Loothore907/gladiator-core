@@ -5,27 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nothing at this address | Gladiator</title>
 <meta name="robots" content="noindex">
-<link rel="icon" href="data:,">
-<!-- Styled here, not from styles.css: this page is shown at whatever address was asked for, however deep. -->
+<meta name="theme-color" content="#082c30">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d5c63'/%3E%3Crect x='7' y='8' width='7' height='16' rx='2' fill='%23ffffff'/%3E%3Crect x='18' y='8' width='7' height='16' rx='2' fill='%23f0c170'/%3E%3C/svg%3E">
+<!-- Styled here, not from styles.css: this page is shown at whatever address was asked for, however deep, so it
+     names its fonts from the site's root. The look is the home page's (design/DESIGN.md): the arena, sand to press. -->
 <style>
-  :root { color-scheme: light dark; --bg: #f6f5f1; --ink: #1b1f24; --muted: #56606b; --accent: #0d5c63; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #131619; --ink: #e8eaed; --muted: #a3acb6; --accent: #72c8cc; } }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-  main { max-width: 620px; margin: 0 auto; padding: 72px 16px; }
-  .brand { margin: 0 0 10px; font-size: 14px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
-  h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.15; }
-  p { margin: 0 0 12px; color: var(--muted); }
-  a { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
+  @font-face {
+    font-family: "Archivo"; font-style: normal; font-weight: 500 900; font-stretch: 100% 125%; font-display: swap;
+    src: url("/fonts/archivo-latin.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "Inter"; font-style: normal; font-weight: 400 600; font-display: swap;
+    src: url("/fonts/inter-latin.woff2") format("woff2");
+  }
+  :root {
+    color-scheme: dark; --arena: #0b3a3f; --arena2: #082c30; --muted: #cfe1e0; --sand: #e8d6b0; --sand-ink: #1b1608;
+    --display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 48px max(5vw, 16px);
+    background: linear-gradient(180deg, var(--arena2), var(--arena) 70%); color: #fff; font: 16px/1.55 var(--sans);
+  }
+  main { width: 100%; max-width: 620px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 0 0 28px; font: 800 21px var(--display); font-stretch: 118%; }
+  .brand svg { width: 30px; height: 30px; }
+  h1 {
+    margin: 0 0 14px; font: 850 clamp(32px, 6vw, 48px)/1.05 var(--display); font-stretch: 112%; letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p { margin: 0 0 12px; color: var(--muted); font-size: 17px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .btn {
+    display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 10px;
+    border: 2px solid transparent; color: #fff; font-weight: 600; text-decoration: none;
+  }
+  .btn.pri { background: var(--sand); color: var(--sand-ink); }
+  .btn.pri:hover { background: #f3e4c4; }
+  .btn.sec { border-color: rgba(255, 255, 255, 0.45); }
+  .btn.sec:hover { background: rgba(255, 255, 255, 0.12); }
+  a:focus-visible { outline: 3px solid #8fd3ff; outline-offset: 3px; }
 </style>
 </head>
 <body>
 <main>
-  <p class="brand">Gladiator</p>
+  <p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3c-6.5 0-11 4.8-11 11.5V24l4 4h4v-9H9.5v-3h13v3H19v9h4l4-4v-9.5C27 7.8 22.5 3 16 3z" fill="#e8d6b0"/><path d="M16 3v9" stroke="#dd7430" stroke-width="3"/></svg>Gladiator</p>
   <h1>There is no page at this address.</h1>
-  <p>The two that exist:</p>
-  <p><a href="https://gladiatorbench.com/">gladiatorbench.com</a>, what Gladiator is.</p>
-  <p><a href="https://ledger.gladiatorbench.com/">Gladiator Ledger</a>, the record of every match and where two
-    models can be raced live.</p>
+  <p>The two that exist: the home page says what Gladiator is, and Gladiator Ledger is the record of every match
+    and where two models can be raced live.</p>
+  <div class="cta">
+    <a class="btn pri" href="https://gladiatorbench.com/">Go to gladiatorbench.com</a>
+    <a class="btn sec" href="https://ledger.gladiatorbench.com/">Open Gladiator Ledger</a>
+  </div>
 </main>
 </body>
 </html>

@@ -104,6 +104,17 @@ class HomePageTests(unittest.TestCase):
             self.assertTrue((SITE / address).is_file(), f"styles.css loads {address}, which is not in website/")
         self.assertNotIn("@import", sheet)
 
+    def test_the_not_found_page_names_only_fonts_that_are_here(self):
+        # It is shown at any address, however deep, so it names its fonts from the site's root.
+        page = (SITE / "404.html").read_text(encoding="utf-8")
+        loaded = re.findall(r"url\(\s*[\"']?([^\"')]+)", page)
+        self.assertTrue(loaded)
+        for address in loaded:
+            self.assertTrue(address.startswith("/") and not address.startswith("//"), f"404.html loads {address}")
+            self.assertTrue(
+                (SITE / address.lstrip("/")).is_file(), f"404.html loads {address}, which is not in website/"
+            )
+
     def test_the_pictures_are_sized_for_the_web(self):
         # Each picture is a compressed copy, never the full-size original: a visitor on a phone downloads them all.
         pictures = sorted((SITE / "img").glob("*"))
