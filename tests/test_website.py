@@ -2,10 +2,13 @@
 
 It is one static page and a not-found page. Checked here: every address on them leads somewhere that exists, they
 run no script and load nothing from anywhere else (the fonts and pictures are in website/), a link within the page
-names a part of it that is there, and the command the home page prints is one CI plays."""
+names a part of it that is there, the command the home page prints is one CI plays, and what search engines and
+link previews read (the head's tags, the structured data, robots.txt, sitemap.xml, llms.txt) is complete and true."""
 
+import json
 import re
 import unittest
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -25,30 +28,41 @@ class Read(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links, self.loaded, self.tags, self.code, self.meta, self._in = [], [], [], [], {}, []
-        self.ids = set()
+        self.ids, self.canonical, self.data = set(), None, []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        # Structured data for search engines is a script element the browser never runs: it is read as data,
+        # and it may load nothing.
+        if tag == "script" and attrs.get("type") == "application/ld+json" and "src" not in attrs:
+            tag = "ld+json"
+            self.data.append("")
         self.tags.append(tag)
         self._in.append(tag)
         if attrs.get("id"):
             self.ids.add(attrs["id"])
         if tag == "a":
             self.links.append(attrs.get("href") or "")
-        if tag == "link" and attrs.get("rel") != "canonical":
+        if tag == "link" and attrs.get("rel") == "canonical":
+            self.canonical = attrs.get("href")
+        elif tag == "link":
             self.loaded.append(attrs.get("href") or "")
         if tag in ("img", "script", "iframe", "source", "video", "audio", "object", "embed"):
             self.loaded.append(attrs.get("src") or attrs.get("data") or "")
-        if tag == "meta" and attrs.get("name"):
-            self.meta[attrs["name"]] = attrs.get("content") or ""
+        if tag == "meta" and (attrs.get("name") or attrs.get("property")):
+            self.meta[attrs.get("name") or attrs["property"]] = attrs.get("content") or ""
 
     def handle_endtag(self, tag):
+        if tag == "script" and self._in and self._in[-1] == "ld+json":
+            tag = "ld+json"
         while self._in and self._in.pop() != tag:
             pass
 
     def handle_data(self, data):
         if self._in and self._in[-1] == "code":
             self.code.append(data.strip())
+        if self._in and self._in[-1] == "ld+json":
+            self.data[-1] += data
 
 
 def read(name: str) -> Read:
@@ -133,6 +147,71 @@ class HomePageTests(unittest.TestCase):
         self.assertEqual(len(commands), 1)
         played = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn(commands[0], played)
+
+    def test_search_engines_and_link_previews_are_told_what_the_page_is(self):
+        page = read("index.html")
+        home = "https://gladiatorbench.com/"
+        self.assertEqual(page.canonical, home)
+        self.assertEqual(page.meta["og:url"], home)
+        title = (SITE / "index.html").read_text(encoding="utf-8").split("<title>")[1].split("</title>")[0]
+        # the name a search for the site uses: "Gladiator" alone is a film's
+        self.assertIn("Gladiator Bench", title)
+        self.assertEqual(page.meta["og:title"], title)
+        self.assertEqual(page.meta["twitter:title"], title)
+        self.assertEqual(page.meta["og:site_name"], "Gladiator Bench")
+        # long enough to say what it is, short enough that a search result shows it whole
+        self.assertLessEqual(len(page.meta["description"]), 155)
+        for name in ("og:description", "twitter:description"):
+            self.assertGreater(len(page.meta[name]), 60, name)
+        self.assertEqual(page.meta["twitter:card"], "summary_large_image")
+        # the picture a shared link shows is one of the site's own, at the size the previews ask for
+        for name in ("og:image", "twitter:image"):
+            self.assertTrue(page.meta[name].startswith(home + "img/"), name)
+            self.assertTrue((SITE / page.meta[name][len(home) :]).is_file(), page.meta[name])
+        self.assertEqual((page.meta["og:image:width"], page.meta["og:image:height"]), ("1200", "630"))
+        self.assertTrue(page.meta["og:image:alt"])
+
+    def test_the_structured_data_is_well_formed_and_names_only_the_projects_own_addresses(self):
+        page = read("index.html")
+        self.assertEqual(len(page.data), 1)
+        data = json.loads(page.data[0])
+        self.assertEqual(data["@context"], "https://schema.org")
+        kinds = {thing["@type"] for thing in data["@graph"]}
+        self.assertEqual(kinds, {"Organization", "WebSite", "SoftwareSourceCode"})
+        addresses = re.findall(r'"(https://[^"]+)"', page.data[0])
+        for address in addresses:
+            if address.startswith(("https://schema.org", "https://www.apache.org/licenses/")):
+                continue
+            self.assertTrue(any(address.startswith(own) for own in OWN), address)
+
+    def test_robots_txt_lets_crawlers_in_and_names_the_sitemap(self):
+        robots = (SITE / "robots.txt").read_text(encoding="utf-8")
+        rules = [line.strip() for line in robots.splitlines() if line.strip() and not line.startswith("#")]
+        self.assertIn("User-agent: *", rules)
+        self.assertNotIn("Disallow: /", rules)
+        self.assertIn("Sitemap: https://gladiatorbench.com/sitemap.xml", rules)
+
+    def test_the_sitemap_lists_every_page_by_its_canonical_address(self):
+        ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        listed = [loc.text for loc in ET.parse(SITE / "sitemap.xml").getroot().findall("s:url/s:loc", ns)]
+        # every page but the not-found page, which no one should land on from a search
+        pages = sorted(p.name for p in SITE.glob("*.html") if p.name != "404.html")
+        self.assertEqual(sorted(listed), sorted(read(name).canonical for name in pages))
+
+    def test_the_not_found_page_is_kept_out_of_search(self):
+        self.assertIn("noindex", read("404.html").meta.get("robots", ""))
+
+    def test_llms_txt_links_only_to_the_projects_own_pages_and_files_that_exist(self):
+        text = (SITE / "llms.txt").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Gladiator Bench\n"))
+        links = re.findall(r"\]\((https://[^)]+)\)", text)
+        self.assertTrue(links)
+        for link in links:
+            self.assertTrue(any(link == own or link.startswith(own) for own in OWN), link)
+            if link.startswith(IN_THIS_REPO):
+                kind, branch, path = link[len(IN_THIS_REPO) :].split("/", 2)
+                self.assertEqual((kind, branch), ("blob", "main"), link)
+                self.assertTrue((ROOT / path).is_file(), link)
 
 
 if __name__ == "__main__":

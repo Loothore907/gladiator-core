@@ -1,0 +1,18 @@
+# Gladiator Bench
+
+> Head-to-head evaluation of AI models. Two models work through the same freshly generated scenarios of a
+> tool-using workflow, under identical settings and a hard spending cap, and each pair of attempts is judged.
+> The result is a claim about that one task, with how sure it is. It is never a general ranking, there is no
+> leaderboard, and no winner is named when the evidence is thin or level.
+
+## Pages
+
+- [Home](https://gladiatorbench.com/): what a match is, one real match, and why a result can be believed
+- [Gladiator Ledger](https://ledger.gladiatorbench.com/): the record of every match; pick a workflow and two models to read the verdict, how sure it is, and the matches behind it
+
+## Source and method
+
+- [The engine (gladiator-core)](https://github.com/Loothore907/gladiator-core): open source, Apache-2.0
+- [Product direction, fairness rules and contamination policy](https://github.com/Loothore907/gladiator-core/blob/main/docs/PRODUCT.md)
+- [Run records: what a sealed record holds](https://github.com/Loothore907/gladiator-core/blob/main/docs/RUN_RECORD.md)
+- [Gladiator Ledger (gladiator-ledger)](https://github.com/Loothore907/gladiator-ledger): the sealed records and how verdicts are read from them

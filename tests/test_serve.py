@@ -589,6 +589,20 @@ class FrontPageTests(unittest.TestCase):
                 self.assertEqual(refused.exception.code, 404)
                 self.assertEqual(json.load(refused.exception), {"error": "Not found."})
 
+    def test_search_engines_are_asked_to_leave_the_runner_out(self):
+        # A runner is a tool, not a page to find in search: its robots.txt turns every crawler away, and every
+        # answer, a page, a record or a refusal, carries the same request in its headers.
+        with mock.patch("builtins.print"):
+            url = self.started(page="https://ledger.example.org/")
+            robots = urllib.request.urlopen(url + "/robots.txt")
+            self.assertTrue(robots.headers["Content-Type"].startswith("text/plain"))
+            self.assertEqual(robots.read().decode(), "User-agent: *\nDisallow: /\n")
+            for path in ("/", "/options", "/health", "/robots.txt"):
+                self.assertEqual(urllib.request.urlopen(url + path).headers["X-Robots-Tag"], "noindex, nofollow", path)
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                urllib.request.urlopen(url + "/nothing")
+            self.assertEqual(refused.exception.headers["X-Robots-Tag"], "noindex, nofollow")
+
     def test_only_a_plain_web_address_is_taken_as_the_page(self):
         with TemporaryDirectory() as tmp:
             races = make(tmp, codes={"judge-1"})

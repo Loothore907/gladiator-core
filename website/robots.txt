@@ -1,0 +1,6 @@
+# gladiatorbench.com: every page here is meant to be found.
+# The race runner (race.) and the record service (record.) turn crawlers away on their own addresses.
+User-agent: *
+Allow: /
+
+Sitemap: https://gladiatorbench.com/sitemap.xml
