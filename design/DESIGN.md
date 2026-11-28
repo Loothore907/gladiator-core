@@ -90,6 +90,19 @@ Preload the two fonts the first screen needs (Archivo and Inter); JetBrains Mono
 21px, stretch 118%), links in Inter 500 15px at 85% opacity on the right, one primary button at the end. Under 600px
 the links hide and only the brand and the button stay.
 
+**Site navigation.** Gladiator Bench is one site at three addresses: gladiatorbench.com (the home page),
+ledger.gladiatorbench.com (Ledger) and race.gladiatorbench.com (the race runner: its own address and the build
+page). Every page carries the same way around, so a visitor can always get home:
+
+- The brand (helmet and "Gladiator") in the top bar goes to `https://gladiatorbench.com/` (on the home page, to
+  its own top).
+- The top bar's links: **Home** (`https://gladiatorbench.com/`) and **Ledger** (`https://ledger.gladiatorbench.com/`)
+  on every page that is not the home page, plus a page's own links where it has them (the home page's are its
+  sections, with **Open Ledger** as its button). The page that is open is marked `aria-current="page"`.
+- The footer repeats the way home and to Ledger, with the two repositories.
+- A new page gets the same bar before it gets anything else, and a new section of the site is added to the bar on
+  every page at once, so the site grows as one map, not page by page.
+
 **Buttons.** 46px tall, 20px side padding, radius 10px, Inter 600, no wrapping, an optional 18px icon before the
 label. Primary: sand with `--sand-ink`, lighter sand on hover. Secondary: a 2px white border at 45%, white text,
 a 12% white fill on hover. On the home page buttons live on the arena; on a light band, a link (`--link`, 600) does the same job. A page that
