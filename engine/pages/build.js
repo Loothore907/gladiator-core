@@ -115,7 +115,7 @@
     done.append(el('span', null, ...summary), button('Change', 'link', () => open(step)));
   }
 
-  // ---- signing in
+  // ---- who is asking (signed in only by an invitation link; there is no sign-in button)
   async function refreshStatus() {
     try {
       state.status = await call('/fork/status', {});
@@ -127,46 +127,15 @@
     let line = '';
     if (s.needs_invite === false) line = 'Running on your own machine';
     else if (s.signed_in) line = 'Signed in';
-    else if (s.needs_invite) line = 'Not signed in.';
     $('who').textContent = line;
-    $('signin-open').hidden = !(s.needs_invite && !s.signed_in);
     let hint = 'Your description is matched to the tests in the library by its words.';
     if (s.reads) {
       hint = `A model (${s.reader}) reads your description to find the test and to fill in the choices it ` +
         'already states. It only reads: the engine checks every value and you confirm each one. Leave out ' +
         'anything private.';
-    } else if (s.reads_when_signed_in) {
-      hint += ' For signed-in visitors a model reads it too, and fills in the choices it already states.';
     }
     $('describe-hint').textContent = hint;
   }
-  async function signIn(code) {
-    const got = await call('/signin', { invite: code });
-    remember(got.token);
-    await refreshStatus();
-    if ($('create').hidden === false) showCreate();
-  }
-  function wireSignIn() {
-    $('signin-open').addEventListener('click', () => {
-      $('signin').hidden = false;
-      $('signin-code').focus();
-    });
-    $('signin-close').addEventListener('click', () => {
-      $('signin').hidden = true;
-    });
-    $('signin-form').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      say($('signin-error'), '');
-      try {
-        await signIn($('signin-code').value.trim());
-        $('signin-code').value = '';
-        $('signin').hidden = true;
-      } catch (e) {
-        say($('signin-error'), 'That code did not work. Check it and try again.');
-      }
-    });
-  }
-
   // ---- step 1: describe
   async function describe(event) {
     event.preventDefault();
@@ -466,14 +435,8 @@
       }
       body.append(error, button('Check it and create it', 'primary', create));
     } else {
-      const open_ = button('Sign in', 'plain', () => $('signin-open').click());
       body.append(
-        el('p', null, el('strong', { text: 'Creating a test on this page is open to invited visitors for now.' }), ' You have two ways to finish:'),
-        el('h3', { text: 'Sign in' }),
-        el('p', { text: 'If you were given an invitation link or an access code, sign in and this page will check and create your test.' }),
-        open_,
-        el('h3', { text: 'Or create it on your own machine' }),
-        el('p', { text: 'The engine is open. This command creates the same test with the choices you made here, and runs the same checks:' }),
+        el('p', null, el('strong', { text: 'This page does not create tests for visitors yet.' }), ' The engine is open and creates it on your own machine: this command makes the same test with the choices you made here, and runs the same checks.'),
         el('pre', { class: 'command', id: 'own-command', text: command() }),
         el('p', { class: 'hint' }, 'Get the engine from ', el('a', { href: 'https://github.com/Loothore907/gladiator-core', text: 'github.com/Loothore907/gladiator-core' }), '.')
       );
@@ -582,7 +545,6 @@
     } catch (e) {
       state.token = null;
     }
-    wireSignIn();
     $('describe-form').addEventListener('submit', describe);
     $('choices-form').addEventListener('submit', (event) => event.preventDefault());
     $('name-form').addEventListener('submit', (event) => event.preventDefault());
@@ -591,7 +553,8 @@
     $('test-owner').addEventListener('input', showId);
     open('describe', false);
 
-    // An invitation link signs this browser in once; the invite then leaves the address bar.
+    // An invitation link signs this browser in once (the owner's own testing: there is no sign-in button); the
+    // invite then leaves the address bar.
     const url = new URL(location.href);
     const invite = url.searchParams.get('invite');
     if (invite) {
@@ -600,8 +563,7 @@
       try {
         remember((await call('/signin', { invite })).token);
       } catch (e) {
-        $('signin').hidden = false;
-        say($('signin-error'), 'That invitation did not work. If you have an access code, type it here.');
+        say($('signin-error'), 'That invitation link did not work. Check that it is complete, exactly as it was given to you. Everything else on this page works without it.');
       }
     }
     await refreshStatus();

@@ -15,24 +15,13 @@
   <!-- The Gladiator Bench top bar (design/DESIGN.md, "Site navigation"): the brand goes home. -->
   <a class="brand" href="https://gladiatorbench.com/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3c-6.5 0-11 4.8-11 11.5V24l4 4h4v-9H9.5v-3h13v3H19v9h4l4-4v-9.5C27 7.8 22.5 3 16 3z" fill="#e8d6b0"/><path d="M16 3v9" stroke="#dd7430" stroke-width="3"/></svg>Gladiator</a>
   <nav class="navlinks" aria-label="Gladiator Bench"><a href="https://gladiatorbench.com/">Home</a><a href="https://ledger.gladiatorbench.com/">Ledger</a></nav>
-  <span class="who"><span id="who"></span> <button type="button" class="link" id="signin-open" hidden>Sign in</button></span>
+  <span class="who" id="who"></span>
 </header>
 
 <main>
-  <section class="card" id="signin" hidden aria-labelledby="signin-title">
-    <h2 id="signin-title">Sign in</h2>
-    <form id="signin-form" class="body">
-      <label for="signin-code">Access code</label>
-      <p class="hint">An invitation link signs you in by itself. If you were given a code instead, type it here.
-      Signing in lets you create your test on this page.</p>
-      <div class="field"><input id="signin-code" type="password" autocomplete="off" maxlength="200" required></div>
-      <p class="error" id="signin-error" role="alert" hidden></p>
-      <div class="actions">
-        <button type="submit" class="primary">Sign in</button>
-        <button type="button" class="plain" id="signin-close">Not now</button>
-      </div>
-    </form>
-  </section>
+  <!-- No sign-in button or code box (owner, 2026-11-28: bring-your-own-key is the pattern). An invitation link
+  still signs a browser in, for the owner's own testing; a link that fails says so here. -->
+  <p class="error" id="signin-error" role="alert" hidden></p>
 
   <section class="intro">
     <h1>Build a test for your own flow</h1>

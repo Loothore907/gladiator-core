@@ -150,6 +150,9 @@ The runner also serves one page of its own, `GET /build`: the conversation of `g
   same kind of job and which choices the words already settle. Each read is capped (`--read-usd`, 1 cent unless
   set), reserved against that provider's budget before it starts like a race, and limited to 30 per sign-in.
   A reader must have a price and this server must hold its provider's key, or it is not used.
+  The page has no sign-in button or code box (owner, 2026-11-28: bring-your-own-key is the pattern, as on
+  Ledger). An invitation link (`/build?invite=...`) still signs a browser in, for the owner's own testing. A
+  visitor who is not signed in is given the command that creates the same test on their own machine.
 - **Creating a test** runs the full automatic validation, a minute or two of this machine's processor. It
   shares the one-thing-at-a-time rule with races, and a sign-in may create 10. The result is handed over as a
   zip (sealed test, validation record, suite file) and kept for 20 minutes; nothing is written into the image's

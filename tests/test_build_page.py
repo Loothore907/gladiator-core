@@ -319,6 +319,9 @@ class PageTests(unittest.TestCase):
         self.assertIn('<a class="brand" href="https://gladiatorbench.com/">', html)
         self.assertIn('<a href="https://gladiatorbench.com/">Home</a>', html)
         self.assertIn('<a href="https://ledger.gladiatorbench.com/">Ledger</a>', html)
+        # no sign-in button or code box (owner, 2026-11-28: bring-your-own-key); an invitation link still signs in
+        for gone in ("Sign in", "signin-open", "signin-form", "signin-code", "Access code", 'type="password"'):
+            self.assertNotIn(gone, html)
         # the policy forbids inline script and style, so the page must not depend on any
         for inline in ("<style", "style=", "onclick=", "onsubmit=", "javascript:"):
             self.assertNotIn(inline, html)
@@ -337,6 +340,9 @@ class PageTests(unittest.TestCase):
             self.assertNotIn(unsafe, script)
         for path in ("/fork/status", "/fork/describe", "/fork/choose", "/fork/review", "/fork/create", "/fork/job"):
             self.assertIn(path, script)  # the page and the server agree on every address
+        self.assertIn("searchParams.get('invite')", script)  # the invitation link, the one way to sign in here
+        for gone in ("signin-open", "signin-code", "button('Sign in'"):
+            self.assertNotIn(gone, script)
 
     def test_a_runner_without_the_build_page_does_not_answer_for_it(self):
         bare = serve.serve(self.forks.races, "127.0.0.1", 0)
