@@ -1470,6 +1470,12 @@ LEDGER_HOWTO = "https://github.com/Loothore907/gladiator-ledger#race-two-models-
 PAGE_ADDRESS = re.compile(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/-]*)?")
 
 
+# A runner is a tool, not a page to find in search: every answer asks search engines to leave it out, and its
+# robots.txt asks the same of every crawler (gladiatorbench.com and Ledger are the pages meant to be found).
+ROBOTS_TXT = b"User-agent: *\nDisallow: /\n"
+NOT_FOR_SEARCH = "noindex, nofollow"
+
+
 def front_page(page: str | None = None) -> bytes:
     """The runner's own address, for a person: what this is and where races are started. `page` is the
     address its operator named (--page), written as given; with none it says how a page is set up."""
@@ -1495,6 +1501,10 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
         # only so many requests in at a time, and a few silent ones must not fill every place. A race's stream
         # is never silent this long (HEARTBEAT_S), and the race itself does not depend on its viewer.
         timeout = REQUEST_TIMEOUT_S
+
+        def end_headers(self):  # every answer, whoever writes it (the assistant connection and a race's stream too)
+            self.send_header("X-Robots-Tag", NOT_FOR_SEARCH)
+            super().end_headers()
 
         def log_message(self, fmt, *args):
             """One short line per request: the method, the path and the status. Never a body or a query (they
@@ -1574,6 +1584,8 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                         self._json(200, races.sealed_record(name))
                 except Refused as no:
                     self._json(no.status, {"error": no.reason})
+            elif path == "/robots.txt":
+                self._bytes(ROBOTS_TXT, "text/plain; charset=utf-8")
             elif path in FONTS:
                 self._bytes((PAGES / "fonts" / FONTS[path]).read_bytes(), "font/woff2")
             elif forks and path in STATIC:
