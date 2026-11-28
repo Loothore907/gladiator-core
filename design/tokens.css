@@ -1,0 +1,109 @@
+/* Gladiator Bench design tokens: the look of the home page (website/styles.css), as one file another page can use.
+   Read design/DESIGN.md first: it says what each token is for and how the pieces fit together.
+
+   How a page uses it. Every Gladiator page loads nothing from any other address (their security policies forbid
+   it), so a page does not link to this file on gladiatorbench.com. It copies it in beside its own stylesheet, with
+   the three fonts in a fonts/ folder next to it, and loads it before its own styles:
+       <link rel="stylesheet" href="tokens.css">
+       <link rel="stylesheet" href="styles.css">
+   A page copies it whole and does not edit its copy: a change is made here first (tests/test_design.py checks that
+   the values below are still the home page's), then copied out again.
+
+   Fonts: Archivo (display), Inter (text), JetBrains Mono (commands and code), SIL Open Font License 1.1, latin
+   subsets. The font files and their licences are in website/fonts/; copy the licences with the fonts. */
+@font-face {
+  font-family: "Archivo"; font-style: normal; font-weight: 500 900; font-stretch: 100% 125%; font-display: swap;
+  src: url("fonts/archivo-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 400 600; font-display: swap;
+  src: url("fonts/inter-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("fonts/jetbrainsmono-latin.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Page colours (light). Dark values are below. */
+  --bg: #ffffff;        /* the page */
+  --ink: #111a1c;       /* text */
+  --muted: #4b5759;     /* secondary text, captions */
+  --line: #dfe3e2;      /* hairlines, card borders */
+  --panel: #f3f5f4;     /* a tinted band or inset */
+  --link: #2a63bb;      /* a link in running text or a card */
+  --focus: #1a6fd6;     /* the focus ring */
+
+  /* The arena: the dark bands (top bar, hero, closing band, footer). The same in light and dark. */
+  --arena: #0b3a3f;     /* the hero's lower half, the step numbers */
+  --arena2: #082c30;    /* the top bar, the footer, the hero's top; also the theme-color */
+  --arena-ink: #ffffff; /* text on the arena */
+  --arena-muted: #cfe1e0; /* body text on the arena */
+  --arena-faint: #a9c4c3; /* notes on the arena */
+  --arena-focus: #8fd3ff; /* the focus ring on the arena */
+  --sand: #e8d6b0;      /* the primary button, figures, highlights on the arena */
+  --sand-hover: #f3e4c4;
+  --sand-ink: #1b1608;  /* text on sand */
+  --brand-teal: #0d5c63; /* the favicon's ground; the Ledger page's accent */
+
+  /* The two lanes and the verdict. Never swap them: blue is always model A, orange always model B. */
+  --a: #2f6fd0;         /* model A, the blue lane */
+  --b: #dd7430;         /* model B, the orange lane */
+  --win: #17693d;       /* a verdict, the laurel */
+  --seal: #a3322a;      /* the wax seal of a sealed record (drawings only) */
+
+  /* Type */
+  --display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --display-stretch: 112%;
+  --text-size: 16px;
+  --text-leading: 1.55;
+  --h1: clamp(34px, 5.2vw, 60px);
+  --h2: clamp(28px, 3.6vw, 42px);
+  --h3: 21px;
+
+  /* Space and shape */
+  --pad: max(5vw, 16px);              /* a band's side padding */
+  --band-y: clamp(36px, 5vw, 80px);   /* a band's top and bottom padding */
+  --wrap: 1240px;                     /* the widest a band's content runs */
+  --gap: 20px;                        /* between cards in a grid */
+  --r-sm: 6px;    /* tags, the focus ring */
+  --r-md: 10px;   /* buttons (a code block uses 8px) */
+  --r-lg: 12px;   /* list items, inner tiles, picture panels */
+  --r-xl: 18px;   /* cards, the verdict, the arena frame */
+  --btn-h: 46px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1415;
+    --ink: #e9eeee;
+    --muted: #a4b0b2;
+    --line: #263133;
+    --panel: #141d1f;
+    --link: #8db8f2;
+    --focus: #8fd3ff;
+  }
+}
+
+/* The shared pieces. A page may use these class names as they are, or copy the rules into its own names. */
+.gb-band { padding: var(--band-y) var(--pad); }
+.gb-wrap { max-width: var(--wrap); margin: 0 auto; }
+.gb-arena { background: var(--arena2); color: var(--arena-ink); }
+.gb-arena a:focus-visible { outline-color: var(--arena-focus); }
+
+.gb-btn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: var(--btn-h); padding: 0 20px;
+  border-radius: var(--r-md); border: 2px solid transparent; font-weight: 600; text-decoration: none;
+  white-space: nowrap;
+}
+.gb-btn.pri { background: var(--sand); color: var(--sand-ink); }
+.gb-btn.pri:hover { background: var(--sand-hover); }
+.gb-btn.sec { border-color: rgba(255, 255, 255, 0.45); color: #fff; }
+.gb-btn.sec:hover { background: rgba(255, 255, 255, 0.12); }
+
+.gb-card { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--bg); }
+.gb-lane-a { border-top: 5px solid var(--a); }
+.gb-lane-b { border-top: 5px solid var(--b); }
