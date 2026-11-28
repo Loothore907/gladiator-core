@@ -181,6 +181,7 @@ def cmd_serve(args):
         own_models=args.own_key_model,
         tracks=tracks,
         own_per_hour=args.own_keys_per_hour,
+        own_parallel=args.own_keys_parallel,
         client_header=args.client_address_header,
     )
     reader = args.reader
@@ -243,7 +244,8 @@ def cmd_serve(args):
     if races.own_keys:
         out += (
             f"\n  own keys: a visitor may race with their own key ({len(races.own_models())} models, "
-            f"{races.own_per_hour} races an hour for one address, counted by "
+            f"{races.own_per_hour} races an hour for one address, {races.own_places} at once beside this "
+            f"server's own, counted by "
             f"{args.client_address_header or 'the address of the connection'})"
         )
     if races.unpriced:  # asked for again while the server runs
@@ -796,6 +798,14 @@ def main(argv=None):
         type=int,
         default=12,
         help="races with their own key one address may start in an hour (default 12)",
+    )
+    sv.add_argument(
+        "--own-keys-parallel",
+        type=int,
+        default=1,
+        help="races with a visitor's own key that may run at once, in a lane of their own beside this server's "
+        "one race at a time; one address has one running or waiting, and the rest wait in a short line told "
+        "their place (default 1)",
     )
     sv.add_argument(
         "--client-address-header",

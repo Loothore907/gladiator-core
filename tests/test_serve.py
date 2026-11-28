@@ -3,6 +3,7 @@
 import json
 import re
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -973,7 +974,7 @@ class VisitorKeyTests(unittest.TestCase):
 
     def test_a_race_is_played_with_the_visitors_key_and_none_of_the_servers_money_moves(self):
         offered = json.load(urllib.request.urlopen(f"{self.url}/options"))["own_keys"]
-        self.assertEqual(offered, {"models": MODELS, "cap_usd_per_race": 0.2, "per_hour": 3})
+        self.assertEqual(offered, {"models": MODELS, "cap_usd_per_race": 0.2, "per_hour": 3, "places": 1})
         before = json.loads(json.dumps(self.races.ledger.state))
         handed = []
         real = serve.providers.create
@@ -1230,6 +1231,183 @@ def tiered(folder, tracks=((MID, 1.0),), max_usd=0.4, **more):
         return serve.Races(
             SMALL, FOUR, ledger, max_usd, None, set(), runs_dir=Path(folder) / "runs", tracks=list(tracks), **more
         )
+
+
+class OwnKeyLaneTests(unittest.TestCase):
+    """Races with a visitor's own key have a lane of their own (`--own-keys-parallel`): they run beside the
+    server's own race, several at once, one per address, and wait their turn in a short line when every place
+    is taken. A judge with their own key is never told to come back because someone else is racing."""
+
+    KEY = "sk-proj-Vis1torKeyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789tail"
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        printing = mock.patch("builtins.print")
+        printing.start()
+        self.addCleanup(printing.stop)
+        self.go = threading.Event()  # races in the patched match play until this is set
+        self.inside = threading.Semaphore(0)  # one release for each race that has started playing
+        self.playing, self.most = 0, 0
+        count = threading.Lock()
+        real = serve.runner.run_match
+
+        def held(*args, **kwargs):
+            with count:
+                self.playing += 1
+                self.most = max(self.most, self.playing)
+            self.inside.release()
+            self.go.wait(30)
+            try:
+                return real(*args, **kwargs)
+            finally:
+                with count:
+                    self.playing -= 1
+
+        patched = mock.patch.object(serve.runner, "run_match", held)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.addCleanup(self.go.set)
+
+    def lane(self, **more):
+        races = make(self.tmp.name, codes={"judge-1"}, own_keys=True, own_per_hour=5, **more)
+        return races, {"task": next(iter(races.tasks)), "a": MODELS[0], "b": MODELS[1], "keys": {"scripted": self.KEY}}
+
+    def start(self, races, ask, client, gone=None):
+        """Start one race on its own thread: its events, and what it came to ("sealed" or "refused")."""
+        out = {"events": []}
+
+        def play():
+            try:
+                out["sealed"] = races.run(dict(ask), out["events"].append, client, gone)[0]
+            except serve.Refused as no:
+                out["refused"] = no
+
+        out["thread"] = threading.Thread(target=play, daemon=True)
+        out["thread"].start()
+        return out
+
+    def until(self, test, seconds=10.0):
+        stop = time.monotonic() + seconds
+        while not test():
+            self.assertLess(time.monotonic(), stop, "waited too long")
+            time.sleep(0.02)
+
+    def queued(self, out):
+        return [e["position"] for e in out["events"] if e.get("event") == "queued"]
+
+    def test_several_run_at_once_beside_the_servers_own_race_and_the_next_waits_its_turn(self):
+        races, ask = self.lane(own_parallel=2)
+        self.assertEqual(races.options()["own_keys"]["places"], 2)
+        races.busy.acquire()  # the server's own race is under way: it does not hold up a visitor's
+        try:
+            first, second = self.start(races, ask, "203.0.113.1"), self.start(races, ask, "203.0.113.2")
+            self.assertTrue(self.inside.acquire(timeout=10) and self.inside.acquire(timeout=10))
+            self.assertEqual(races.health()["own"], {"places": 2, "running": 2, "waiting": 0})
+            third = self.start(races, ask, "203.0.113.3")
+            fourth = self.start(races, ask, "203.0.113.4")
+            self.until(lambda: self.queued(third) and self.queued(fourth))
+            self.assertEqual((self.queued(third), self.queued(fourth)), ([1], [2]))  # each told its place
+            self.assertEqual(races.health()["own"]["waiting"], 2)
+            self.go.set()  # the first two finish; the two waiting take their places in turn
+            for out in (first, second, third, fourth):
+                out["thread"].join(30)
+                self.assertIn("sealed", out, out.get("refused"))
+            self.assertEqual(self.queued(fourth)[-1], 1)  # it moved up before it started
+            self.assertEqual(self.most, 2)  # never more at once than the lane has places
+            self.assertEqual(races.health()["own"], {"places": 2, "running": 0, "waiting": 0})
+            self.assertEqual(races.ledger.state["spent_usd"], 0.0)
+        finally:
+            races.busy.release()
+
+    def test_one_address_has_one_race_running_or_waiting(self):
+        races, ask = self.lane(own_parallel=2)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        with self.assertRaises(serve.Refused) as no:
+            races.run(dict(ask), lambda event: None, "203.0.113.1")
+        self.assertEqual(no.exception.status, 409)
+        self.assertIn("already have a race", no.exception.reason)
+        self.assertEqual(len(races.own_started["203.0.113.1"]), 1)  # the refused one is not counted
+        self.go.set()
+        first["thread"].join(30)
+        self.assertIn("sealed", first)
+        races.run(dict(ask), lambda event: None, "203.0.113.1")  # once it ended, the next one starts
+
+    def test_a_full_line_is_refused_and_nothing_is_spent(self):
+        races, ask = self.lane(own_parallel=1, own_line=1)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        waiting = self.start(races, ask, "203.0.113.2")
+        self.until(lambda: self.queued(waiting))
+        with self.assertRaises(serve.Refused) as no:
+            races.run(dict(ask), lambda event: None, "203.0.113.3")
+        self.assertEqual(no.exception.status, 409)
+        self.assertIn("line for them is full", no.exception.reason)
+        self.go.set()
+        for out in (first, waiting):
+            out["thread"].join(30)
+            self.assertIn("sealed", out)
+
+    def test_a_viewer_who_leaves_the_line_gives_up_their_place_and_a_long_wait_ends(self):
+        races, ask = self.lane(own_parallel=1, own_wait_s=0.5)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        gone = threading.Event()
+        left = self.start(races, ask, "203.0.113.2", gone)
+        self.until(lambda: self.queued(left))
+        gone.set()
+        left["thread"].join(10)
+        self.assertIn("left the line", left["refused"].reason)
+        late = self.start(races, ask, "203.0.113.3")  # waits longer than this runner waits
+        late["thread"].join(10)
+        self.assertIn("No place for a race with your own key came free", late["refused"].reason)
+        self.assertEqual(races.health()["own"], {"places": 1, "running": 1, "waiting": 0})
+        self.assertEqual(races.own_here, {"203.0.113.1"})
+        self.go.set()
+        first["thread"].join(30)
+        self.assertEqual(races.health()["own"]["running"], 0)
+        self.assertEqual(len(list((Path(self.tmp.name) / "runs").glob("*/record.json"))), 1)  # only the one ran
+
+    def test_a_key_its_provider_refuses_never_waits_in_line(self):
+        from providers.base import KeyRefused
+        from providers.scripted import ScriptedProvider
+
+        races, ask = self.lane(own_parallel=1)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        with mock.patch.object(ScriptedProvider, "check_key", side_effect=KeyRefused("scripted", "no")):
+            with self.assertRaises(serve.Refused) as no:
+                races.run(dict(ask), lambda event: self.fail(f"told {event}"), "203.0.113.2")
+        self.assertEqual(no.exception.status, 403)
+        self.assertEqual(races.health()["own"]["waiting"], 0)
+        self.assertEqual(races.own_here, {"203.0.113.1"})
+        self.go.set()
+        first["thread"].join(30)
+
+    def test_the_page_is_told_its_place_in_line_and_a_refusal_after_waiting_ends_the_stream(self):
+        races, ask = self.lane(own_parallel=1, own_wait_s=1.5)
+        server = serve.serve(races, "127.0.0.1", 0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_address[1]}"
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        request = urllib.request.Request(
+            f"{url}/race",
+            json.dumps(ask).encode(),
+            {"Content-Type": "application/json", "Origin": "https://page.example"},
+        )
+        sent = urllib.request.urlopen(request, timeout=30).read().decode()
+        self.assertIn('event: queued\ndata: {"event":"queued","position":1,"places":1}', sent)
+        self.assertIn("event: failed", sent)
+        self.assertIn("Nothing was spent", sent)
+        self.assertNotIn(self.KEY, sent)
+        health = json.load(urllib.request.urlopen(f"{url}/health"))
+        self.assertEqual((health["busy"], health["own"]["running"]), (False, 1))
+        self.go.set()
+        first["thread"].join(30)
 
 
 class ConditionsTests(unittest.TestCase):
