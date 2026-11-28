@@ -45,8 +45,12 @@ a { color: var(--accent); }
   display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
   min-height: 64px; padding: 10px max(5vw, 16px); background: var(--arena2); color: #fff;
 }
-.brand { display: flex; align-items: center; gap: 10px; font: 800 20px var(--display); font-stretch: 118%; }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; font: 800 20px var(--display); font-stretch: 118%; text-decoration: none; }
 .brand svg { width: 28px; height: 28px; }
+.navlinks { display: flex; gap: 22px; margin-left: auto; font-size: 15px; font-weight: 500; }
+.navlinks a { color: #fff; text-decoration: none; opacity: 0.85; }
+.navlinks a:hover { opacity: 1; text-decoration: underline; }
+.top a:focus-visible { outline-color: var(--arena-focus); }
 .who { color: var(--arena-muted); font-size: 14px; }
 .top button.link { color: var(--sand); }
 .top button:focus-visible { outline-color: var(--arena-focus); }

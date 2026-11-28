@@ -315,6 +315,10 @@ class PageTests(unittest.TestCase):
             self.assertIn(rule, policy)
         self.assertEqual(page.headers["Referrer-Policy"], "no-referrer")  # an invitation link must not leak onward
         self.assertIn("Build a test for your own flow", html)
+        # the Gladiator Bench top bar: the brand and Home go back to gladiatorbench.com, and Ledger is one step away
+        self.assertIn('<a class="brand" href="https://gladiatorbench.com/">', html)
+        self.assertIn('<a href="https://gladiatorbench.com/">Home</a>', html)
+        self.assertIn('<a href="https://ledger.gladiatorbench.com/">Ledger</a>', html)
         # the policy forbids inline script and style, so the page must not depend on any
         for inline in ("<style", "style=", "onclick=", "onsubmit=", "javascript:"):
             self.assertNotIn(inline, html)

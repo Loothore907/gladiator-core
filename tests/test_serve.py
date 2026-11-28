@@ -552,6 +552,10 @@ class FrontPageTests(unittest.TestCase):
         self.assertTrue(answer.headers["Content-Type"].startswith("text/html"))
         self.assertIn("race runner", text)
         self.assertIn('<a href="https://ledger.example.org/">https://ledger.example.org/</a>', text)
+        # the Gladiator Bench top bar: the brand and Home go back to gladiatorbench.com, and Ledger is one step away
+        self.assertIn('<a class="brand" href="https://gladiatorbench.com/">', text)
+        self.assertIn('<a href="https://gladiatorbench.com/">Home</a>', text)
+        self.assertIn('<a href="https://ledger.gladiatorbench.com/">Ledger</a>', text)
         # it runs no script and loads nothing, and the browser is told to hold it to that
         self.assertIn("default-src 'none'", answer.headers["Content-Security-Policy"])
         self.assertNotIn("script-src", answer.headers["Content-Security-Policy"])
