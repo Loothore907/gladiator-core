@@ -323,6 +323,11 @@ class PageTests(unittest.TestCase):
         script = self.get("/build.js").read().decode()
         self.assertIn("javascript", self.get("/build.js").headers["Content-Type"])
         self.assertIn("text/css", self.get("/build.css").headers["Content-Type"])
+        # the Gladiator Bench look: the design's tokens, then the page's own styles, and fonts from this server
+        self.assertLess(html.index('href="/tokens.css"'), html.index('href="/build.css"'))
+        self.assertIn("text/css", self.get("/tokens.css").headers["Content-Type"])
+        self.assertIn("font-src 'self'", policy)
+        self.assertEqual(self.get("/fonts/inter-latin.woff2").headers["Content-Type"], "font/woff2")
         # what the server says is put on the page as text, never as markup
         for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
             self.assertNotIn(unsafe, script)
