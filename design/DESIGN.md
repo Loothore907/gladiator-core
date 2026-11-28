@@ -45,7 +45,9 @@ that in the same few ways:
 | `--brand-teal` | `#0d5c63` | same | the favicon's ground, the Ledger page's accent |
 
 The arena, the lanes and the verdict keep their colours in dark mode: they are the brand, and they already sit on
-dark grounds. Only the reading bands switch. A page follows the visitor's setting (`color-scheme: light dark` and
+dark grounds. One exception: where a lane colour is text or a thin line on a dark reading band (a page's
+evidence, not the arena), it takes a lighter tint of the same hue so it stays readable: `#6aa5e6` for A,
+`#e39a5a` for B. Only the reading bands switch. A page follows the visitor's setting (`color-scheme: light dark` and
 `prefers-color-scheme`); it has no switch of its own.
 
 Text on a colour: white on the arena, on blue, on orange (14px bold and up) and on green; `--sand-ink` on sand.
@@ -90,7 +92,9 @@ the links hide and only the brand and the button stay.
 
 **Buttons.** 46px tall, 20px side padding, radius 10px, Inter 600, no wrapping, an optional 18px icon before the
 label. Primary: sand with `--sand-ink`, lighter sand on hover. Secondary: a 2px white border at 45%, white text,
-a 12% white fill on hover. Buttons live on the arena; on a light band, use a link (`--link`, 600) instead. Groups
+a 12% white fill on hover. On the home page buttons live on the arena; on a light band, a link (`--link`, 600) does the same job. A page that
+needs buttons on a light band (an app, a form) fills its primary button with `--arena` and white text, and its quiet
+one with a 1px `--arena` border and `--arena` text; in dark mode the fill is `#72c8cc` with `#0c1719` text. Groups
 of buttons wrap with a 12px gap.
 
 **Hero.** A gradient from `--arena2` to `--arena` (at 60%), white text, the h1 and lede on the left (1.5fr), a strip
