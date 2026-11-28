@@ -55,6 +55,13 @@ class DesignTokenTests(unittest.TestCase):
         for font in re.findall(r'url\("fonts/([^"]+)"\)', TOKENS.read_text(encoding="utf-8")):
             self.assertTrue((SITE / "fonts" / font).is_file(), font)
 
+    def test_the_race_runner_pages_carry_exact_copies(self):
+        # The runner's container does not hold website/, so its pages keep their own copies; they must not drift.
+        pages = ROOT / "engine" / "pages"
+        self.assertEqual((pages / "tokens.css").read_bytes(), TOKENS.read_bytes())
+        for font in sorted((SITE / "fonts").iterdir()):
+            self.assertEqual((pages / "fonts" / font.name).read_bytes(), font.read_bytes(), font.name)
+
 
 if __name__ == "__main__":
     unittest.main()

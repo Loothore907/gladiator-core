@@ -1,6 +1,7 @@
 """The race runner (engine/serve.py): what it offers, what it refuses, and a whole race over HTTP."""
 
 import json
+import re
 import threading
 import unittest
 import urllib.error
@@ -555,6 +556,19 @@ class FrontPageTests(unittest.TestCase):
         self.assertIn("default-src 'none'", answer.headers["Content-Security-Policy"])
         self.assertNotIn("script-src", answer.headers["Content-Security-Policy"])
         self.assertNotIn("<script", text)
+
+    def test_it_serves_its_own_fonts_and_lets_the_page_use_them(self):
+        with mock.patch("builtins.print"):
+            url = self.started(page="https://ledger.example.org/")
+            front = urllib.request.urlopen(url + "/")
+            self.assertIn("font-src 'self'", front.headers["Content-Security-Policy"])
+            text = front.read().decode()
+            for name in serve.FONTS.values():
+                font = urllib.request.urlopen(f"{url}/fonts/{name}")
+                self.assertEqual(font.headers["Content-Type"], "font/woff2")
+                self.assertEqual(font.read(), (serve.PAGES / "fonts" / name).read_bytes())
+            for named in re.findall(r'url\("([^"]+)"\)', text):
+                self.assertIn(named, serve.FONTS, f"the front page names {named}, which this runner does not serve")
 
     def test_with_no_page_named_it_says_how_one_is_set_up(self):
         with mock.patch("builtins.print"):

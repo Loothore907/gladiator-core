@@ -5,32 +5,45 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gladiator race runner</title>
 <meta name="robots" content="noindex">
-<!-- Served at the runner's own address ("/"). No script, nothing loaded: the style is its own. -->
+<meta name="theme-color" content="#082c30">
+<!-- Served at the runner's own address ("/"). No script; the style is its own and the fonts are this runner's
+     (/fonts/). The look is Gladiator Bench's (design/DESIGN.md): the arena, sand to press. -->
 <style>
-  :root { color-scheme: light dark; --bg: #f6f5f1; --ink: #1b1f24; --muted: #56606b; --accent: #0d5c63; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #131619; --ink: #e8eaed; --muted: #a3acb6; --accent: #72c8cc; }
+  @font-face {
+    font-family: "Archivo"; font-style: normal; font-weight: 500 900; font-stretch: 100% 125%; font-display: swap;
+    src: url("/fonts/archivo-latin.woff2") format("woff2");
   }
+  @font-face {
+    font-family: "Inter"; font-style: normal; font-weight: 400 600; font-display: swap;
+    src: url("/fonts/inter-latin.woff2") format("woff2");
+  }
+  :root {
+    color-scheme: dark; --arena: #0b3a3f; --arena2: #082c30; --muted: #cfe1e0; --faint: #a9c4c3; --sand: #e8d6b0;
+    --display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    margin: 0; min-height: 100vh; padding: 0 max(5vw, 16px);
+    background: linear-gradient(180deg, var(--arena2), var(--arena) 70%); color: #fff; font: 16px/1.55 var(--sans);
   }
-  main { max-width: 620px; margin: 0 auto; padding: 72px 16px; }
-  .brand {
-    margin: 0 0 10px; font-size: 14px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-    color: var(--accent);
+  main { max-width: 620px; margin: 0 auto; padding: 72px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 0 0 28px; font: 800 21px var(--display); font-stretch: 118%; }
+  .brand svg { width: 30px; height: 30px; }
+  h1 {
+    margin: 0 0 14px; font: 850 clamp(32px, 6vw, 44px)/1.05 var(--display); font-stretch: 112%; letter-spacing: -0.02em;
   }
-  h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.15; }
   p { margin: 0 0 12px; color: var(--muted); overflow-wrap: anywhere; }
-  p.go { color: var(--ink); font-size: 17.5px; }
-  a { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
-  p.small { margin-top: 28px; font-size: 14px; }
+  p.go { margin-top: 22px; padding: 14px 16px; border-radius: 12px; background: rgba(255, 255, 255, 0.09); color: #fff; font-size: 17.5px; }
+  a { color: var(--sand); font-weight: 600; text-underline-offset: 3px; }
+  a:focus-visible { outline: 3px solid #8fd3ff; outline-offset: 3px; border-radius: 6px; }
+  p.small { margin-top: 28px; font-size: 14px; color: var(--faint); }
   p.small a { font-weight: 500; }
 </style>
 </head>
 <body>
 <main>
-  <p class="brand">Gladiator</p>
+  <p class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3c-6.5 0-11 4.8-11 11.5V24l4 4h4v-9H9.5v-3h13v3H19v9h4l4-4v-9.5C27 7.8 22.5 3 16 3z" fill="#e8d6b0"/><path d="M16 3v9" stroke="#dd7430" stroke-width="3"/></svg>Gladiator</p>
   <h1>This is a race runner.</h1>
   <p>It plays a scenario between two AI models and sends each step to the page that asked for the race. There is
     no page to read at this address.</p>

@@ -87,7 +87,7 @@ from scorers import components
 from scorers.efficiency import PROFILES
 
 SESSION_DAYS = 30  # how long a sign-in lasts
-PAGES = Path(__file__).resolve().parent / "pages"  # the build page's three files, and the front page
+PAGES = Path(__file__).resolve().parent / "pages"  # the build page's files, the front page, and their fonts
 JOB_MINUTES = 20  # how long a created test waits to be downloaded
 MAX_JOBS = 20
 MAX_DESCRIPTION = 1200
@@ -1445,21 +1445,26 @@ class Forks:
 FORK_POSTS = ("/fork/status", "/fork/describe", "/fork/choose", "/fork/review", "/fork/create")
 STATIC = {
     "/build": ("build.html", "text/html; charset=utf-8"),
+    "/tokens.css": ("tokens.css", "text/css; charset=utf-8"),  # the Gladiator Bench look: design/tokens.css
     "/build.css": ("build.css", "text/css; charset=utf-8"),
     "/build.js": ("build.js", "text/javascript; charset=utf-8"),
 }
+# The Gladiator Bench fonts (the home page's, SIL Open Font License 1.1, licences beside them in pages/fonts/), for
+# the front page and the build page. Served from here, so neither page loads anything from anywhere else.
+FONTS = {f"/fonts/{name}": name for name in ("archivo-latin.woff2", "inter-latin.woff2", "jetbrainsmono-latin.woff2")}
 # The page loads nothing from anywhere else and may only talk to this server.
 PAGE_POLICY = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
-    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; "
+    "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 
 # What a person gets who opens the runner's own address in a browser. The runner is where a page sends its
 # races, not a page to read, so "/" says that and points to the page that races here (--page) instead of
-# answering "Not found.". It carries no script and loads nothing; its style is its own.
+# answering "Not found.". It carries no script and loads only this runner's own fonts; its style is its own.
 FRONT_POLICY = (
-    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; "
+    "frame-ancestors 'none'"
 )
 LEDGER_HOWTO = "https://github.com/Loothore907/gladiator-ledger#race-two-models-live-with-your-own-api-key"
 PAGE_ADDRESS = re.compile(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/-]*)?")
@@ -1569,6 +1574,8 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                         self._json(200, races.sealed_record(name))
                 except Refused as no:
                     self._json(no.status, {"error": no.reason})
+            elif path in FONTS:
+                self._bytes((PAGES / "fonts" / FONTS[path]).read_bytes(), "font/woff2")
             elif forks and path in STATIC:
                 name, content_type = STATIC[path]
                 self._bytes((PAGES / name).read_bytes(), content_type, {"Content-Security-Policy": PAGE_POLICY})
