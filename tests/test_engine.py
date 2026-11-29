@@ -475,6 +475,62 @@ class OutOfCreditTests(unittest.TestCase):
             p.open_chat("s", "start", Settings()).ask()
 
 
+class PlainFailureTests(unittest.TestCase):
+    """A failed call is described from its kind and HTTP status: the provider's own words never reach a record."""
+
+    def test_each_kind_of_failure_gets_plain_words(self):
+        from providers.base import out_of_credit_failure, plain_failure
+
+        class RateLimitError(Exception):
+            status_code = 429
+
+        class APIConnectionError(Exception):
+            pass
+
+        class APITimeoutError(Exception):
+            pass
+
+        self.assertEqual(
+            plain_failure("openai", RateLimitError()), "openai rate limited the request (RateLimitError, HTTP 429)."
+        )
+        self.assertEqual(plain_failure("google", status=503), "google was unavailable (HTTP 503).")
+        self.assertEqual(plain_failure("anthropic", status=401), "anthropic did not accept the key (HTTP 401).")
+        self.assertEqual(plain_failure("openrouter", status=404), "openrouter does not offer this model (HTTP 404).")
+        self.assertEqual(plain_failure("openai", status=400), "openai refused the request (HTTP 400).")
+        self.assertEqual(
+            plain_failure("openai", APIConnectionError()), "openai could not be reached (APIConnectionError)."
+        )
+        self.assertEqual(plain_failure("openai", APITimeoutError()), "openai timed out (APITimeoutError).")
+        self.assertEqual(out_of_credit_failure("openai", 429), "openai: out of credit (HTTP 429).")
+
+    def test_a_rate_limit_message_with_account_details_is_not_copied(self):
+        import httpx2
+        import openai
+
+        from providers.base import ProviderError
+        from providers.openai_api import OpenAIProvider
+
+        said = (
+            "Rate limit reached for gpt-test in organization org-AbC123xyz on tokens per min (TPM): Limit 30000. "
+            "Visit https://platform.openai.com/account/rate-limits to learn more."
+        )
+        req = httpx2.Request("POST", "https://api.openai.com/v1/responses")
+        err = openai.RateLimitError(
+            said, response=httpx2.Response(429, request=req), body={"code": "rate_limit_exceeded", "message": said}
+        )
+        fake = mock.MagicMock()
+        fake.with_options.return_value.responses.create.side_effect = err
+        with mock.patch.dict("os.environ", {"OPENAI_API_KEY": "test"}):
+            p = OpenAIProvider("gpt-test")
+        p.client = fake
+        with self.assertRaises(ProviderError) as caught:
+            p.open_chat("s", "start", Settings()).ask()
+        text = str(caught.exception)
+        self.assertEqual(text, "openai rate limited the request (RateLimitError, HTTP 429).")
+        for leak in ("org-", "platform.openai.com", "30000", "tokens per min"):
+            self.assertNotIn(leak, text)
+
+
 class CacheBillingTests(unittest.TestCase):
     """Prompt caching: reads are cheap, writes can cost more than input, and the cap's hold covers the worst case."""
 

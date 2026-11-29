@@ -136,6 +136,42 @@ def refusal(provider: str, error: Exception) -> str:
     return f"This key could not be checked with {provider} ({kind}{f', HTTP {status}' if status else ''})."
 
 
+def plain_failure(provider: str, error: Exception | None = None, status: int | None = None) -> str:
+    """What went wrong with a call, said from the kind of failure and its HTTP status alone.
+
+    A provider's own message can carry an organisation id, account or quota details, part of the key and links to
+    its billing pages. This text goes into the stream, the log and the sealed record that anyone can read, so the
+    provider's words are never copied into it.
+    """
+    if status is None and error is not None:
+        status = getattr(error, "status_code", None) or getattr(error, "code", None)
+    status = status if isinstance(status, int) else None
+    kind = f"{type(error).__name__}, " if error is not None else ""
+    said = f"({kind}HTTP {status})" if status else f"({type(error).__name__})" if error is not None else ""
+    if status in (401, 403):
+        why = "did not accept the key"
+    elif status == 404:
+        why = "does not offer this model"
+    elif status == 408 or "Timeout" in type(error).__name__:
+        why = "timed out"
+    elif status == 429:
+        why = "rate limited the request"
+    elif status and status >= 500:
+        why = "was unavailable"
+    elif status:
+        why = "refused the request"
+    elif error is not None and "Connection" in type(error).__name__:
+        why = "could not be reached"
+    else:
+        why = "did not answer"
+    return f"{provider} {why} {said}".strip() + "."
+
+
+def out_of_credit_failure(provider: str, status: int | None) -> str:
+    """The plain text for an account that has run out of credit (see out_of_credit), without the provider's words."""
+    return f"{provider}: out of credit{f' (HTTP {status})' if isinstance(status, int) else ''}."
+
+
 class FatalProviderError(RuntimeError):
     """Problems that will not fix themselves (bad key, unknown model). Stops that contestant."""
 

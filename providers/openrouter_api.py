@@ -30,6 +30,8 @@ from providers.base import (
     Usage,
     interpret_call,
     out_of_credit,
+    out_of_credit_failure,
+    plain_failure,
     refusal,
 )
 
@@ -182,16 +184,18 @@ class OpenRouterChat(Chat):
                 model=self.p.model, messages=self.messages, **self.p.request_params(self.settings, self.tools)
             )
         except (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError) as e:
-            raise FatalProviderError(f"openrouter {type(e).__name__}: {e.message}") from None
+            raise FatalProviderError(plain_failure("openrouter", e)) from None
         except openai.APIStatusError as e:
             if out_of_credit(e.status_code, getattr(e, "code", None), e.message):
-                raise FatalProviderError(f"openrouter: out of credit ({e.message})") from None
-            raise ProviderError(f"openrouter HTTP {e.status_code}: {e.message}") from None
+                raise FatalProviderError(out_of_credit_failure("openrouter", e.status_code)) from None
+            raise ProviderError(plain_failure("openrouter", e)) from None
         except openai.APIConnectionError as e:
-            raise ProviderError(f"openrouter connection error: {e}") from None
+            raise ProviderError(plain_failure("openrouter", e)) from None
 
         if not resp.choices:
-            raise ProviderError(f"openrouter returned no choices: {getattr(resp, 'error', None)}")
+            said = getattr(resp, "error", None)  # OpenRouter's own words about it stay out of the record
+            code = said.get("code") if isinstance(said, dict) else getattr(said, "code", None)
+            raise ProviderError(f"openrouter returned no answer{f' (code {code})' if isinstance(code, int) else ''}.")
         choice = resp.choices[0]
         msg = choice.message.to_dict(exclude_none=True)  # keeps reasoning fields for the next turn
         self.messages.append(msg)
