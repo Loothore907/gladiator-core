@@ -245,6 +245,13 @@ pre code { font-size: inherit; }
   .routes.wide, .tag.wide { display: none; }
   .routes.narrow, .tag.narrow { display: block; }
 }
+/* A small phone: "Gladiator Bench" and the button keep one row down to a 360px screen. */
+@media (max-width: 480px) {
+  .nav .wrap { gap: 12px; }
+  .nav .brand { gap: 8px; font-size: 16px; }
+  .nav .brand svg { width: 26px; height: 26px; }
+  .nav .btn { padding: 0 12px; font-size: 14px; }
+}
 @media (max-width: 600px) {
   .navlinks { display: none; }
   .nav .btn { margin-left: auto; min-height: 40px; padding: 0 14px; }

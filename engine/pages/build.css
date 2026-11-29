@@ -54,6 +54,12 @@ a { color: var(--accent); }
 .who { color: var(--arena-muted); font-size: 14px; }
 .top button.link { color: var(--sand); }
 .top button:focus-visible { outline-color: var(--arena-focus); }
+/* A small phone: the wordmark gets smaller so "Gladiator Bench" and the links keep one row. */
+@media (max-width: 480px) {
+  .brand { gap: 8px; font-size: 16px; }
+  .brand svg { width: 26px; height: 26px; }
+  .navlinks { gap: 16px; }
+}
 
 main { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
 footer { margin-top: 48px; padding: 28px max(16px, calc((100% - 1008px) / 2)) 36px; background: var(--arena2); color: #b9cccb; }

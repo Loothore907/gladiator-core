@@ -8,11 +8,11 @@
 ## Pages
 
 - [Home](https://gladiatorbench.com/): what a match is, one real match, and why a result can be believed
-- [Gladiator Ledger](https://ledger.gladiatorbench.com/): the record of every match; pick a workflow and two models to read the verdict, how sure it is, and the matches behind it
+- [Ledger](https://ledger.gladiatorbench.com/): the record of every match; pick a workflow and two models to read the verdict, how sure it is, and the matches behind it
 
 ## Source and method
 
 - [The engine (gladiator-core)](https://github.com/Loothore907/gladiator-core): open source, Apache-2.0
 - [Product direction, fairness rules and contamination policy](https://github.com/Loothore907/gladiator-core/blob/main/docs/PRODUCT.md)
 - [Run records: what a sealed record holds](https://github.com/Loothore907/gladiator-core/blob/main/docs/RUN_RECORD.md)
-- [Gladiator Ledger (gladiator-ledger)](https://github.com/Loothore907/gladiator-ledger): the sealed records and how verdicts are read from them
+- [Ledger (gladiator-ledger)](https://github.com/Loothore907/gladiator-ledger): the sealed records and how verdicts are read from them

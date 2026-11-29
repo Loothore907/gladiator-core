@@ -214,5 +214,68 @@ class HomePageTests(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file(), link)
 
 
+# Every page a visitor can open on gladiatorbench.com and race.gladiatorbench.com (Ledger's page is checked in
+# gladiator-ledger). The rule is design/DESIGN.md, "The name".
+PAGES = (SITE / "index.html", SITE / "404.html", ROOT / "engine/pages/front.html", ROOT / "engine/pages/build.html")
+
+
+class Words(HTMLParser):
+    """The words a visitor reads (no style, script or comment), the title, and the wordmark next to the helmet."""
+
+    def __init__(self):
+        super().__init__()
+        self.text, self.title, self.brands, self._in, self._brand = [], "", [], [], None
+
+    def handle_starttag(self, tag, attrs):
+        self._in.append(tag)
+        if "brand" in (dict(attrs).get("class") or "").split():
+            self._brand = len(self._in)
+            self.brands.append("")
+
+    def handle_endtag(self, tag):
+        if self._brand == len(self._in):
+            self._brand = None
+        while self._in and self._in.pop() != tag:
+            pass
+
+    def handle_data(self, data):
+        if any(t in ("style", "script") for t in self._in):
+            return
+        if self._in and self._in[-1] == "title":
+            self.title += data
+            return
+        self.text.append(data)
+        if self._brand is not None:
+            self.brands[-1] += data.strip()
+
+
+def words(path: Path) -> Words:
+    page = Words()
+    page.feed(path.read_text(encoding="utf-8"))
+    return page
+
+
+class NameTests(unittest.TestCase):
+    def test_every_wordmark_reads_gladiator_bench(self):
+        for path in PAGES:
+            brands = words(path).brands
+            self.assertTrue(brands, path.name)
+            self.assertEqual(set(brands), {"Gladiator Bench"}, path.name)
+
+    def test_every_title_names_the_page_then_the_brand(self):
+        self.assertTrue(words(SITE / "index.html").title.startswith("Gladiator Bench: "))
+        for path in PAGES[1:]:
+            title = words(path).title
+            self.assertTrue(title.endswith(" · Gladiator Bench"), (path.name, title))
+
+    def test_no_page_calls_the_site_or_ledger_by_another_name(self):
+        for path in PAGES:
+            text = " ".join(" ".join(words(path).text).split())
+            # "Gladiator" alone is a film's name; Ledger is Ledger, not "Gladiator Ledger"
+            self.assertNotRegex(text, r"\bGladiator\b(?! Bench)", path.name)
+        llms = (SITE / "llms.txt").read_text(encoding="utf-8")
+        self.assertNotIn("Gladiator Ledger", llms)
+
+
 if __name__ == "__main__":
     unittest.main()

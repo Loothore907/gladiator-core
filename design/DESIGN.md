@@ -19,6 +19,26 @@ that in the same few ways:
 - **Light, quiet bands in between** for reading: white (or near black in dark mode), with a soft panel tint to set
   one band apart from the next.
 
+## The name
+
+The site and the brand are **Gladiator Bench**: two words, both capitalised, every time. "Gladiator" alone is a
+film's name in search and a dozen products', so a page never calls itself that. Its parts are named after it:
+**Ledger** and the **race runner**, never "Gladiator Ledger" or "Gladiator Race".
+
+- **The wordmark** next to the helmet reads "Gladiator Bench" on every page, in the top bar and the footer.
+- **Page titles** are the page's own name, a middle dot, then the brand: `Ledger · Gladiator Bench`,
+  `Race runner · Gladiator Bench`, `Nothing at this address · Gladiator Bench`. The home page is the brand first,
+  then its line: `Gladiator Bench: which of two AI models does this task better?`.
+- **Share cards** use the same title as the page (`og:title`, `twitter:title`), and `og:site_name` is always
+  `Gladiator Bench`. A share picture shows the page's own name large and the brand with the mark above it.
+- **The small label above a headline** is just the part's name: "Ledger".
+- **Search data** (JSON-LD) names the site and organisation `Gladiator Bench` and a part by its own name, with
+  `isPartOf` pointing to the site. `llms.txt` lists the parts the same way.
+- **In running text** the brand is "Gladiator Bench", the open-source engine is "the Gladiator Bench engine", and
+  a part is "Ledger" or "the race runner".
+- **Code keeps its names.** The `gladiator` command, the `gladiator-core` and `gladiator-ledger` repositories,
+  and the domain `gladiatorbench.com` are names a person types; they are not the brand and stay as they are.
+
 ## Colour
 
 | Token | Light | Dark | Role |
@@ -86,15 +106,16 @@ Preload the two fonts the first screen needs (Archivo and Inter); JetBrains Mono
 
 ## Pieces
 
-**Top bar.** `--arena2`, 64px tall. The brand on the left (the helmet mark, 30px, then "Gladiator" in Archivo 800
-21px, stretch 118%), links in Inter 500 15px at 85% opacity on the right, one primary button at the end. Under 600px
-the links hide and only the brand and the button stay.
+**Top bar.** `--arena2`, 64px tall. The brand on the left (the helmet mark, 30px, then "Gladiator Bench" in Archivo
+800 21px, stretch 118%), links in Inter 500 15px at 85% opacity on the right, one primary button at the end. Under
+600px the links hide and only the brand and the button stay. Under 480px the wordmark drops to 16px and the mark to
+26px (the button to 14px with 12px sides), so the brand and the button still share one row on a 360px phone.
 
 **Site navigation.** Gladiator Bench is one site at three addresses: gladiatorbench.com (the home page),
 ledger.gladiatorbench.com (Ledger) and race.gladiatorbench.com (the race runner: its own address and the build
 page). Every page carries the same way around, so a visitor can always get home:
 
-- The brand (helmet and "Gladiator") in the top bar goes to `https://gladiatorbench.com/` (on the home page, to
+- The brand (helmet and "Gladiator Bench") in the top bar goes to `https://gladiatorbench.com/` (on the home page, to
   its own top).
 - The top bar's links: **Home** (`https://gladiatorbench.com/`) and **Ledger** (`https://ledger.gladiatorbench.com/`)
   on every page that is not the home page, plus a page's own links where it has them (the home page's are its
