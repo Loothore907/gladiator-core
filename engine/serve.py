@@ -1598,7 +1598,7 @@ def front_page(page: str | None = None) -> bytes:
         where = f'<p class="go">Races on this runner are started from {link}.</p>'
     else:
         where = (
-            "<p>Races are started from a page that uses this runner. The Gladiator Ledger page does: "
+            "<p>Races are started from a page that uses this runner. Ledger does: "
             f'<a href="{LEDGER_HOWTO}">its README has the two commands</a>.</p>'
         )
     return (PAGES / "front.html").read_text(encoding="utf-8").replace("<!-- where -->", where).encode("utf-8")

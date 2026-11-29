@@ -510,7 +510,7 @@
           el('a', { class: 'download', href: `/fork/download?id=${encodeURIComponent(id)}`, download: '', text: 'Download your test' }),
           el('p', { class: 'hint', text: `The download is kept here for ${job.kept_minutes} minutes. It holds the sealed test, the record of these checks and a suite file, with a short note on where they go.` }),
           el('h3', { text: 'Then race two models on it' }),
-          el('p', { text: 'Unzip the download at the top of your copy of the Gladiator engine, and run a match with any two models you have keys for:' }),
+          el('p', { text: 'Unzip the download at the top of your copy of the Gladiator Bench engine, and run a match with any two models you have keys for:' }),
           el('pre', { class: 'command', text: `uv run gladiator match --suite ${suite} --a <provider:model> --b <provider:model> --max-usd 1` })
         )
       );
