@@ -372,7 +372,8 @@ def run_contestant(
             say(f"  [{side}] {contestant}: stopping - {why}")
             return not_run(node, why, attempt), None
         except Exception as e:  # a bug or unexpected SDK error: record it, keep the run going
-            dead = state["dead"] = provider.hide(f"unexpected error: {type(e).__name__}: {e}")
+            # What the error says can be a provider's words, so the record names only its kind; the log keeps the rest.
+            dead = state["dead"] = f"unexpected error ({type(e).__name__})."
             emit("attempt_end", passed=False, termination="not_run", error=dead)
             say(f"  [{side}] {contestant}: {dead}\n{provider.hide(traceback.format_exc())}")
             return not_run(node, dead, attempt), None

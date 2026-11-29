@@ -16,6 +16,7 @@ from providers.base import (
     Settings,
     Usage,
     interpret_call,
+    plain_failure,
 )
 
 
@@ -126,10 +127,10 @@ class GoogleChat(Chat):
             )
         except errors.ClientError as e:
             if e.code in (401, 403, 404):
-                raise FatalProviderError(f"google HTTP {e.code}: {e.message}") from None
-            raise ProviderError(f"google HTTP {e.code}: {e.message}") from None
+                raise FatalProviderError(plain_failure("google", e)) from None
+            raise ProviderError(plain_failure("google", e)) from None
         except errors.APIError as e:
-            raise ProviderError(f"google HTTP {e.code}: {e.message}") from None
+            raise ProviderError(plain_failure("google", e)) from None
 
         cand = resp.candidates[0] if resp.candidates else None
         parts = (cand.content.parts or []) if cand and cand.content else []

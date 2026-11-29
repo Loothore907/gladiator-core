@@ -19,6 +19,8 @@ from providers.base import (
     Usage,
     interpret_call,
     out_of_credit,
+    out_of_credit_failure,
+    plain_failure,
 )
 
 
@@ -91,13 +93,13 @@ class OpenAIChat(Chat):
                 **self.p.request_params(self.settings, self.tools),
             )
         except (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError) as e:
-            raise FatalProviderError(f"openai {type(e).__name__}: {e.message}") from None
+            raise FatalProviderError(plain_failure("openai", e)) from None
         except openai.APIStatusError as e:
             if out_of_credit(e.status_code, getattr(e, "code", None), e.message):
-                raise FatalProviderError(f"openai: out of credit ({e.message})") from None
-            raise ProviderError(f"openai HTTP {e.status_code}: {e.message}") from None
+                raise FatalProviderError(out_of_credit_failure("openai", e.status_code)) from None
+            raise ProviderError(plain_failure("openai", e)) from None
         except openai.APIConnectionError as e:
-            raise ProviderError(f"openai connection error: {e}") from None
+            raise ProviderError(plain_failure("openai", e)) from None
 
         output = [item.to_dict(exclude_none=True) for item in resp.output]
         self.items.extend(output)

@@ -15,6 +15,8 @@ from providers.base import (
     Usage,
     interpret_call,
     out_of_credit,
+    out_of_credit_failure,
+    plain_failure,
 )
 
 
@@ -87,13 +89,13 @@ class AnthropicChat(Chat):
                 **self.p.request_params(self.settings, self.tools),
             )
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as e:
-            raise FatalProviderError(f"anthropic {type(e).__name__}: {e.message}") from None
+            raise FatalProviderError(plain_failure("anthropic", e)) from None
         except anthropic.APIStatusError as e:
             if out_of_credit(e.status_code, None, e.message):
-                raise FatalProviderError(f"anthropic: out of credit ({e.message})") from None
-            raise ProviderError(f"anthropic HTTP {e.status_code}: {e.message}") from None
+                raise FatalProviderError(out_of_credit_failure("anthropic", e.status_code)) from None
+            raise ProviderError(plain_failure("anthropic", e)) from None
         except anthropic.APIConnectionError as e:
-            raise ProviderError(f"anthropic connection error: {e}") from None
+            raise ProviderError(plain_failure("anthropic", e)) from None
 
         # Keep the full content (including thinking blocks) in history, as the API requires.
         self.messages.append({"role": "assistant", "content": [b.to_dict(exclude_none=True) for b in resp.content]})
