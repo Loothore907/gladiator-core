@@ -51,7 +51,9 @@ editable"). Free text never reaches the engine.
 
 Money is guarded three times: every race has a hard cap (`--max-usd` semantics of a normal match), a race may only
 start if that cap still fits in what is left of the server's limits (a total, a budget per provider, or both),
-and only one race runs at a time. Every reservation is written to the ledger file while it is open, so one that
+and only one race on this server's money runs at a time. Races a visitor pays for with their own key spend none
+of it and have a lane of their own: a few at once, one per address, and a short line when every place is taken
+(`--own-keys-parallel`). Every reservation is written to the ledger file while it is open, so one that
 is still open at start-up (the process stopped under a race) is counted in full: a stop never hands money back
 to a limit. With no invites set the server only listens on this machine: a page served from this machine may
 call it, and a request sent by a page from anywhere else starts nothing.
@@ -276,6 +278,8 @@ OWN_KEY = re.compile(r"[A-Za-z0-9_\-.:=+/]{8,400}")
 # A page served from this machine: http://localhost:8000, http://127.0.0.1:8790 and the like.
 LOCAL_PAGE = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?")
 LIVE_LEVELS = ("easy", "standard")  # harder levels take too long and cost too much to watch live
+OWN_LINE = 10  # races with a visitor's own key that may wait for a place at once
+OWN_WAIT_S = 15 * 60  # how long one waits for a place before it is refused
 HEARTBEAT_S = 10  # hosts cut a stream that stays silent; a comment line keeps it open
 MAX_BODY = 8192  # a description of 1,200 characters, in any alphabet, with the rest of the request
 REQUEST_TIMEOUT_S = 30  # a connection that sends or takes nothing for this long is closed
@@ -529,6 +533,9 @@ class Races:
         own_models: list[str] | None = None,
         own_per_hour: int = 12,
         own_per_hour_all: int = 120,
+        own_parallel: int = 1,
+        own_line: int = OWN_LINE,
+        own_wait_s: float = OWN_WAIT_S,
         client_header: str | None = None,
         tracks: list[tuple[str, float]] | None = None,
     ):
@@ -548,6 +555,18 @@ class Races:
         self.own_per_hour, self.own_per_hour_all = int(own_per_hour), int(own_per_hour_all)
         self.own_started: dict[str, list[float]] = {}
         self.own_lock = threading.Lock()
+        # Races with a visitor's own key have a lane of their own, beside the one place the server's own races and
+        # the checking of a test share (`busy`): they spend the visitor's money, not this server's, and spend most
+        # of their time waiting on a provider, so `own_parallel` of them can run at once. One address has at most
+        # one such race running or waiting. When every place is taken a new one waits its turn in a line of at
+        # most `own_line`, told its place as it moves up, for at most `own_wait_s` seconds; a viewer who leaves
+        # the line gives up their place in it. Nothing in the line has spent anything.
+        self.own_places = max(1, int(own_parallel))
+        self.own_line_max, self.own_wait_s = max(0, int(own_line)), float(own_wait_s)
+        self.own_turn = threading.Condition()
+        self.own_running = 0
+        self.own_waiting: list[dict] = []  # tickets of the races waiting for a place, first in line first
+        self.own_here: set[str] = set()  # addresses with an own-key race running or waiting
         # The days a sign-in works on: {sign-in id: (from, until)} in seconds, None where it has no such bound.
         # Outside them neither the invite nor a session made from it gets in.
         self.windows = dict(windows or {})
@@ -867,6 +886,80 @@ class Races:
                 raise Refused(429, "This runner has started as many races this hour as it takes. Try again later.")
             self.own_started.setdefault(who, []).append(now)
 
+    def own_lane(self) -> dict:
+        with self.own_turn:
+            return {"places": self.own_places, "running": self.own_running, "waiting": len(self.own_waiting)}
+
+    def join_own_lane(self, client: str | None) -> dict:
+        """A ticket for one race with a visitor's own key: a place now if one is free and nobody waits, else a
+        place at the end of the line. Refused for an address that already has such a race running or waiting,
+        and when the line is full. Nothing is counted or spent here."""
+        who = str(client or "unknown")
+        with self.own_turn:
+            if who in self.own_here:
+                raise Refused(
+                    409,
+                    "You already have a race with your own key running or waiting on this runner. "
+                    "Start the next one when it ends. Nothing was spent.",
+                )
+            ticket = {"who": who, "placed": False}
+            if self.own_running < self.own_places and not self.own_waiting:
+                self.own_running += 1
+                ticket["placed"] = True
+            elif len(self.own_waiting) >= self.own_line_max:
+                raise Refused(
+                    409,
+                    f"All {self.own_places} places for races with your own key are taken and the line for them is "
+                    "full. Nothing was spent. Try again in a few minutes.",
+                )
+            else:
+                self.own_waiting.append(ticket)
+            self.own_here.add(who)
+            return ticket
+
+    def wait_own_turn(self, ticket: dict, on_event, gone: threading.Event | None = None) -> None:
+        """Wait in line until the ticket has a place, telling the viewer their place in line each time it changes
+        (a `queued` event: `position`, 1 for next, and `places`). Refused when the viewer has left, or once the
+        wait is longer than this server waits."""
+        deadline = time.monotonic() + self.own_wait_s
+        told = None
+        while True:
+            with self.own_turn:
+                if ticket["placed"]:
+                    return
+                position = self.own_waiting.index(ticket) + 1
+                if position == 1 and self.own_running < self.own_places:
+                    self.own_waiting.pop(0)
+                    self.own_running += 1
+                    ticket["placed"] = True
+                    self.own_turn.notify_all()  # everyone behind moves up one
+                    return
+            if gone is not None and gone.is_set():
+                raise Refused(409, "You left the line, so the race was not started. Nothing was spent.")
+            if time.monotonic() > deadline:
+                raise Refused(
+                    409,
+                    f"No place for a race with your own key came free within {max(1, round(self.own_wait_s / 60))} "
+                    "minute(s), "
+                    "so the race was not started. Nothing was spent. Try again later.",
+                )
+            if position != told:
+                on_event({"event": "queued", "position": position, "places": self.own_places})
+                told = position
+            with self.own_turn:
+                self.own_turn.wait(timeout=1.0)
+
+    def leave_own_lane(self, ticket: dict) -> None:
+        """Give back the ticket's place, or its place in the line, whichever it holds."""
+        with self.own_turn:
+            if ticket["placed"]:
+                self.own_running -= 1
+                ticket["placed"] = False
+            elif ticket in self.own_waiting:
+                self.own_waiting.remove(ticket)
+            self.own_here.discard(ticket["who"])
+            self.own_turn.notify_all()
+
     def check_keys(self, ask: dict) -> None:
         """Ask each provider, for nothing, whether it accepts the key given for it and serves the model to it.
         A key that is refused stops the race here: nothing is run, spent or filed."""
@@ -929,6 +1022,8 @@ class Races:
                     "models": self.own_models(),
                     "cap_usd_per_race": self.max_usd,
                     "per_hour": self.own_per_hour,
+                    # how many such races run at once, beside the server's own
+                    "places": self.own_places,
                 }
                 if self.own_keys
                 else None
@@ -995,6 +1090,9 @@ class Races:
         return {
             "ok": True,
             "busy": self.busy.locked(),
+            # the lane for races with a visitor's own key, where this server takes them: its places, how many
+            # are taken, and how many races wait for one. `busy` above is about the server's own races only
+            "own": self.own_lane() if self.own_keys else None,
             "left_usd": max(0.0, self.ledger.left()),
             "budgets": self.budgets(),
             "races": self.ledger.state["races"],
@@ -1068,29 +1166,45 @@ class Races:
         loaded["path"] = f"live-race (from {track['path']})"
         return loaded
 
-    def run(self, ask: dict, on_event, client: str | None = None) -> tuple[dict, dict]:
+    def run(
+        self, ask: dict, on_event, client: str | None = None, gone: threading.Event | None = None
+    ) -> tuple[dict, dict]:
         """Play the race (or the batch). Returns (sealed record, private half). Raises Refused before any spending.
 
         `client`: the address the request came from, for a race paid for with the visitor's own key (they are
         counted per address). Such a race holds nothing against this server's budgets and is settled against
-        none: its keys are checked for nothing, used for this one match and dropped."""
+        none: its keys are checked for nothing, used for this one match and dropped. It runs in its own lane
+        (`own_parallel` at once) and may wait its turn there; `gone` is set when its viewer has left, which ends
+        a wait that has not started anything."""
         ask = self.check(ask)
         runs = ask["runs"]
         cap = self.cap_for(runs, ask["track"])
         keys = ask.get("keys")  # None unless the visitor pays
-        if not self.busy.acquire(blocking=False):
-            raise Refused(409, "The runner is busy with another race or a test being checked. Try again in a minute.")
-        try:
-            suite = self.suite_for(ask)
-            sides = {"A": providers.parse(ask["a"])[0], "B": providers.parse(ask["b"])[0]}
-            if keys:
+        if keys:
+            ticket = self.join_own_lane(client)
+            release = lambda: self.leave_own_lane(ticket)  # noqa: E731
+            try:
                 self.admit_own(client)
-                self.check_keys(ask)
-            else:
+                self.check_keys(ask)  # a key its provider refuses never waits in line
+                self.wait_own_turn(ticket, on_event, gone)
+                suite = self.suite_for(ask)
+                sides = {"A": providers.parse(ask["a"])[0], "B": providers.parse(ask["b"])[0]}
+            except BaseException:
+                release()
+                raise
+        else:
+            if not self.busy.acquire(blocking=False):
+                raise Refused(
+                    409, "The runner is busy with another race or a test being checked. Try again in a minute."
+                )
+            release = self.busy.release
+            try:
+                suite = self.suite_for(ask)
+                sides = {"A": providers.parse(ask["a"])[0], "B": providers.parse(ask["b"])[0]}
                 self.ledger.hold(cap, ask["who"], tuple(sides.values()))
-        except BaseException:
-            self.busy.release()
-            raise
+            except BaseException:
+                release()
+                raise
         spent = cap  # if the match dies we cannot know what it cost: count the whole cap
         spent_by = None
         try:
@@ -1170,7 +1284,7 @@ class Races:
         finally:
             if not keys:
                 self.ledger.settle(cap, spent, tuple(sides.values()), spent_by)
-            self.busy.release()
+            release()
 
 
 def without_keys(value, keys: dict | None):
@@ -1642,10 +1756,11 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
             # whose request this is, for the count of races a visitor pays for with their own key
             named = (self.headers.get(races.client_header) or "").strip() if races.client_header else ""
             client = named[:64] or self.client_address[0]
+            gone = threading.Event()  # set once the viewer has left: a race still waiting for a place is dropped
 
             def play():
                 try:
-                    result["sealed"], result["operator"] = races.run(ask, events.put, client)
+                    result["sealed"], result["operator"] = races.run(ask, events.put, client, gone)
                 except Refused as no:
                     result["refused"] = no
                 except Exception as e:  # noqa: BLE001  report it to the viewer; the ledger already counted the cap
@@ -1704,14 +1819,18 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                     try:
                         event = events.get(timeout=HEARTBEAT_S)
                         break
-                    except queue.Empty:  # a model is thinking: keep the stream open
+                    except queue.Empty:  # a model is thinking, or the race waits its turn: keep the stream open
                         if listening:
                             try:
                                 self.wfile.write(b": still running\n\n")
                                 self.wfile.flush()
                             except OSError:
                                 listening = False
-            if "error" in result:
+                        if not listening:
+                            gone.set()
+            if "refused" in result:  # refused after its stream opened: it waited in line, and nothing was spent
+                send("failed", {"error": result["refused"].reason})
+            elif "error" in result:
                 send("failed", {"error": result["error"]})
             elif "sealed" in result and batch:  # the facts of the batch; its sealed record stays on the runner
                 send("batch", {"batch": batch_summary(result["sealed"])})
