@@ -1313,7 +1313,8 @@ class OwnKeyLaneTests(unittest.TestCase):
             for out in (first, second, third, fourth):
                 out["thread"].join(30)
                 self.assertIn("sealed", out, out.get("refused"))
-            self.assertEqual(self.queued(fourth)[-1], 1)  # it moved up before it started
+            # it only ever moved up: told 2, then 1 unless a place was free the moment the one ahead took theirs
+            self.assertIn(self.queued(fourth), ([2], [2, 1]))
             self.assertEqual(self.most, 2)  # never more at once than the lane has places
             self.assertEqual(races.health()["own"], {"places": 2, "running": 0, "waiting": 0})
             self.assertEqual(races.ledger.state["spent_usd"], 0.0)
