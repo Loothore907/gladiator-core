@@ -190,6 +190,9 @@ code { font: 500 0.92em var(--mono); overflow-wrap: anywhere; }
 .pillars svg { width: 40px; height: 40px; }
 .pillars h3 { font-size: 19px; }
 .pillars p { font-size: 15px; color: var(--muted); }
+/* The paragraph under a band's content: where to go from here. */
+.after { margin-top: 34px; max-width: 78ch; font-size: 17px; color: var(--muted); }
+.after a { color: var(--link); font-weight: 600; }
 
 /* Where to go */
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }

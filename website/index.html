@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gladiator Bench: which of two AI models does this task better?</title>
-<meta name="description" content="Open-source head-to-head evaluation of AI models: two models, the same scenarios, identical settings, and a sealed record of which did the task better.">
+<title>Gladiator Bench: which AI model does your workflow best?</title>
+<meta name="description" content="Leaderboards rank AI models in general. Gladiator Bench races two on the same task, under identical settings, and seals a record of which did it better.">
 <link rel="canonical" href="https://gladiatorbench.com/">
 <!-- How the page looks when a link to it is shared (img/share.jpg: 1200x630, the hero's arena with the name on it). -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Gladiator Bench">
 <meta property="og:url" content="https://gladiatorbench.com/">
-<meta property="og:title" content="Gladiator Bench: which of two AI models does this task better?">
-<meta property="og:description" content="Two models, the same scenarios, identical settings, and a sealed record of which did the task better.">
+<meta property="og:title" content="Gladiator Bench: which AI model does your workflow best?">
+<meta property="og:description" content="A leaderboard can't say which AI model does your workflow best. Two models, the same task, identical settings, and a sealed record of which did it better.">
 <meta property="og:image" content="https://gladiatorbench.com/img/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Gladiator Bench: two models, the same task, a sealed record of which did it better">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Gladiator Bench: which of two AI models does this task better?">
-<meta name="twitter:description" content="Two models, the same scenarios, identical settings, and a sealed record of which did the task better.">
+<meta name="twitter:title" content="Gladiator Bench: which AI model does your workflow best?">
+<meta name="twitter:description" content="A leaderboard can't say which AI model does your workflow best. Two models, the same task, identical settings, and a sealed record of which did it better.">
 <meta name="twitter:image" content="https://gladiatorbench.com/img/share.jpg">
 <!-- What the site is, for search engines. Data, never run: the page still runs no script. -->
 <script type="application/ld+json">
@@ -76,8 +76,9 @@
   <div class="wrap">
     <a class="brand" href="#top"><svg aria-hidden="true"><use href="#helm"/></svg>Gladiator Bench</a>
     <div class="navlinks">
-      <a href="#how">How a match works</a>
+      <a href="#switch">Should you switch</a>
       <a href="#match">A real match</a>
+      <a href="#how">How a match works</a>
       <a href="#trust">Why believe it</a>
       <a href="#where">Where to go</a>
     </div>
@@ -89,11 +90,12 @@
   <div class="wrap">
     <div class="top">
       <div>
-        <h1>Two models. The same task. A sealed record of which did it better.</h1>
-        <p class="lede"><b>Gladiator Bench is an open-source engine for head-to-head evaluation of AI models.</b> Two
-          models work through the same scenarios of a tool-using workflow, under identical settings and a hard
-          budget. The result is a claim about that one task, with how sure it is. It is never a general ranking,
-          and no winner is named when the evidence is thin or level.</p>
+        <h1>Which AI model does your workflow best? A leaderboard can't tell you.</h1>
+        <p class="lede"><b>Gladiator Bench is an open-source engine that races two AI models on the same task.</b>
+          Both work through the same scenarios of a tool-using workflow, under identical settings and a hard
+          budget, and a sealed record shows which did it better. The result is a claim about that one task, with
+          how sure it is. It is never a general ranking, and no winner is named when the evidence is thin or
+          level.</p>
         <div class="cta">
           <a class="btn pri" href="https://ledger.gladiatorbench.com/">Open Ledger</a>
           <a class="btn sec" href="https://github.com/Loothore907/gladiator-core"><svg aria-hidden="true"><use href="#i-gh"/></svg>The engine on GitHub</a>
@@ -156,6 +158,63 @@
 </header>
 
 <main>
+  <section class="band" id="switch" aria-labelledby="h-switch">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="h-switch">A new model just shipped. Should you switch?</h2>
+        <p>A leaderboard says which model is better in general. It cannot say which is better at your work. A
+          race on the task itself can: the model you use now against the new one, under the same rules.</p>
+      </div>
+      <div class="pillars">
+        <div><svg aria-hidden="true"><use href="#i-laurel"/></svg><h3>Can it still do the job?</h3><p>Finishing the task comes first. A cheaper model that gets the work wrong is not a saving.</p></div>
+        <div><svg aria-hidden="true"><use href="#i-cap"/></svg><h3>What does it cost to run?</h3><p>Every attempt records its cost, its tokens and its time, so two models that both do the job can be told apart on price and speed.</p></div>
+        <div><svg aria-hidden="true"><use href="#i-scale"/></svg><h3>Is the difference real?</h3><p>Every result says how sure it is. When the evidence is thin or level, no winner is named.</p></div>
+        <div><svg aria-hidden="true"><use href="#i-seal"/></svg><h3>Ask again at every release</h3><p>A test is sealed and versioned. The next model races your current one on the same test, under the same rules.</p></div>
+      </div>
+      <p class="after">The record in Ledger covers four workflows today: a refund queue, incident triage, an access
+        review and inventory transfers. <a href="https://ledger.gladiatorbench.com/">See how the models did on them</a>,
+        or <a href="https://github.com/Loothore907/gladiator-core/blob/main/docs/ASSISTANT.md">build a test for a workflow of your own</a>
+        from the closest one. Today the refund queue is the test that can be adapted this way.</p>
+    </div>
+  </section>
+
+  <section class="band panel" id="match" aria-labelledby="h-match">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="h-match">Close on paper, different on the task</h2>
+        <p>Claude Haiku 5.5 and DeepSeek V4.1 Flash score 0.9 points apart on a published capability index. Here
+          is what happened when they met on the same generated worlds.</p>
+      </div>
+      <div class="duo">
+        <div class="verdict">
+          <div class="vs">
+            <div class="va"><b>Claude Haiku 5.5</b><small>Model A</small></div>
+            <span>vs</span>
+            <div class="vb"><b>DeepSeek V4.1 Flash</b><small>Model B</small></div>
+          </div>
+          <h3>Refund queue: use Claude Haiku 5.5. Both are fit for this task and it did it better.</h3>
+          <div class="cells" role="img" aria-label="43 judged pairs: Haiku won 37, DeepSeek won 6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i></div>
+          <p>43 judged pairs: Haiku won 37, DeepSeek won 6, none tied. Between two equally good models a split
+            this lopsided would happen less than 0.1% of the time.</p>
+          <small>The verdict for one person running it; for a business running it unattended, neither is fit. A
+            claim about this task in a simulated world, not a ranking of the models.</small>
+        </div>
+        <div class="tally">
+          <h3>Scenarios won on four workflows</h3>
+          <p class="key"><span><i class="ka"></i>Claude Haiku 5.5</span><span><i class="kb"></i>DeepSeek V4.1 Flash</span></p>
+          <div class="rows">
+            <div class="row"><span class="name">Refund queue</span><div class="bar" role="img" aria-label="Refund queue: Haiku 37, DeepSeek 6"><span style="width:86%">37</span><span>6</span></div><span class="say">Haiku did it better; both are fit for one person.</span></div>
+            <div class="row"><span class="name">Incident triage</span><div class="bar" role="img" aria-label="Incident triage: Haiku 30, DeepSeek 11"><span style="width:73.2%">30</span><span>11</span></div><span class="say">Haiku did it better; both are fit for one person.</span></div>
+            <div class="row"><span class="name">Access review</span><div class="bar" role="img" aria-label="Access review: Haiku 19, DeepSeek 22"><span style="width:46.3%">19</span><span>22</span></div><span class="say">No real difference. For a business, only DeepSeek is fit.</span></div>
+            <div class="row"><span class="name">Inventory transfer</span><div class="bar" role="img" aria-label="Inventory transfer: Haiku 20, DeepSeek 19"><span style="width:51.3%">20</span><span>19</span></div><span class="say">No real difference. DeepSeek is fit; Haiku meets the bar so far.</span></div>
+          </div>
+          <p class="note">There is no leaderboard here: a result belongs to a task. Figures from the record at
+            05:00 UTC on Nov 26, 2026 (49 matches).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="band" id="how" aria-labelledby="h-how">
     <div class="wrap">
       <ol class="flow" aria-label="A match, from one scenario to a result">
@@ -197,44 +256,7 @@
     </div>
   </section>
 
-  <section class="band panel" id="match" aria-labelledby="h-match">
-    <div class="wrap">
-      <div class="head">
-        <h2 id="h-match">Close on paper, different on the task</h2>
-        <p>Claude Haiku 5.5 and DeepSeek V4.1 Flash score 0.9 points apart on a published capability index. Here
-          is what happened when they met on the same generated worlds.</p>
-      </div>
-      <div class="duo">
-        <div class="verdict">
-          <div class="vs">
-            <div class="va"><b>Claude Haiku 5.5</b><small>Model A</small></div>
-            <span>vs</span>
-            <div class="vb"><b>DeepSeek V4.1 Flash</b><small>Model B</small></div>
-          </div>
-          <h3>Refund queue: use Claude Haiku 5.5. Both are fit for this task and it did it better.</h3>
-          <div class="cells" role="img" aria-label="43 judged pairs: Haiku won 37, DeepSeek won 6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i></div>
-          <p>43 judged pairs: Haiku won 37, DeepSeek won 6, none tied. Between two equally good models a split
-            this lopsided would happen less than 0.1% of the time.</p>
-          <small>The verdict for one person running it; for a business running it unattended, neither is fit. A
-            claim about this task in a simulated world, not a ranking of the models.</small>
-        </div>
-        <div class="tally">
-          <h3>Scenarios won on four workflows</h3>
-          <p class="key"><span><i class="ka"></i>Claude Haiku 5.5</span><span><i class="kb"></i>DeepSeek V4.1 Flash</span></p>
-          <div class="rows">
-            <div class="row"><span class="name">Refund queue</span><div class="bar" role="img" aria-label="Refund queue: Haiku 37, DeepSeek 6"><span style="width:86%">37</span><span>6</span></div><span class="say">Haiku did it better; both are fit for one person.</span></div>
-            <div class="row"><span class="name">Incident triage</span><div class="bar" role="img" aria-label="Incident triage: Haiku 30, DeepSeek 11"><span style="width:73.2%">30</span><span>11</span></div><span class="say">Haiku did it better; both are fit for one person.</span></div>
-            <div class="row"><span class="name">Access review</span><div class="bar" role="img" aria-label="Access review: Haiku 19, DeepSeek 22"><span style="width:46.3%">19</span><span>22</span></div><span class="say">No real difference. For a business, only DeepSeek is fit.</span></div>
-            <div class="row"><span class="name">Inventory transfer</span><div class="bar" role="img" aria-label="Inventory transfer: Haiku 20, DeepSeek 19"><span style="width:51.3%">20</span><span>19</span></div><span class="say">No real difference. DeepSeek is fit; Haiku meets the bar so far.</span></div>
-          </div>
-          <p class="note">There is no leaderboard here: a result belongs to a task. Figures from the record at
-            05:00 UTC on Nov 26, 2026 (49 matches).</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="band" id="trust" aria-labelledby="h-trust">
+  <section class="band panel" id="trust" aria-labelledby="h-trust">
     <div class="wrap">
       <div class="head">
         <h2 id="h-trust">Why a result can be believed</h2>
@@ -249,7 +271,7 @@
     </div>
   </section>
 
-  <section class="band panel" id="where" aria-labelledby="h-where">
+  <section class="band" id="where" aria-labelledby="h-where">
     <div class="wrap">
       <div class="head">
         <h2 id="h-where">Where to go</h2>
@@ -291,6 +313,7 @@
               or build for a workflow of their own.</p>
             <ul>
               <li><a href="https://github.com/Loothore907/gladiator-core/tree/main/challenges">The test library</a></li>
+              <li><a href="https://github.com/Loothore907/gladiator-core/blob/main/docs/ASSISTANT.md">Build a test with your AI assistant</a></li>
               <li><a href="https://github.com/Loothore907/gladiator-core/blob/main/docs/PRODUCT.md">Where the project is going</a></li>
             </ul>
           </div>
