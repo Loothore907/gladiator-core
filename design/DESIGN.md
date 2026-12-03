@@ -28,7 +28,7 @@ film's name in search and a dozen products', so a page never calls itself that. 
 - **The wordmark** next to the helmet reads "Gladiator Bench" on every page, in the top bar and the footer.
 - **Page titles** are the page's own name, a middle dot, then the brand: `Ledger · Gladiator Bench`,
   `Race runner · Gladiator Bench`, `Nothing at this address · Gladiator Bench`. The home page is the brand first,
-  then its line: `Gladiator Bench: which of two AI models does this task better?`.
+  then its line: `Gladiator Bench: which AI model does your workflow best?`.
 - **Share cards** use the same title as the page (`og:title`, `twitter:title`), and `og:site_name` is always
   `Gladiator Bench`. A share picture shows the page's own name large and the brand with the mark above it.
 - **The small label above a headline** is just the part's name: "Ledger".
