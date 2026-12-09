@@ -59,10 +59,11 @@ With more than one key every model above whose key is there is offered, across p
 `--track suites/mid_tier.yaml=1.00` the runner also holds the mid-tier budget ($0.40 an attempt, at most $1.00 a
 race), and a pair with a mid-tier model in it is raced under that one: it is the budget such a model can finish
 within, and the one its recorded matches were played under. What it can cost is
-fixed before it starts: at most $0.25 for a race and $5.00 in all, after which the runner starts nothing more
-(`--max-usd`, `--total-usd`). On the project's own matches a race between two of the small models cost about a
-cent, and one with Sonnet 5.5 in it about six. The key stays on your machine and is sent to its own provider
-and to nobody else.
+fixed before it starts: at most $0.25 for a race between small models and $5.00 in all, after which the runner
+starts nothing more (`--max-usd`, `--total-usd`). On the project's own matches a race between two of the small
+models cost from under a cent (Claude Haiku 5.5 against GPT-6 Luna) to about six cents (the two Gemini
+Flash-Lites, or a pair with Qwen 3.8 27B) on average, and one with Sonnet 5.5 in it about six. The key stays on
+your machine and is sent to its own provider and to nobody else.
 
 The runner listens on this machine only. A page served from this machine may call it (the
 [Gladiator Ledger](https://github.com/Loothore907/gladiator-ledger) page does, to race two models and add the
