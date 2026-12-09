@@ -14,10 +14,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "website"
-# The only places these pages send anyone: the project's own two pages and its own two repositories.
+# The only places these pages send anyone: the project's own pages (the home page, Ledger, and the Gladiator Bench
+# app's results, plans and sign-in pages) and its own two repositories.
 OWN = (
     "https://gladiatorbench.com/",
     "https://ledger.gladiatorbench.com/",
+    "https://results.gladiatorbench.com/",
+    "https://app.gladiatorbench.com/plans",
+    "https://app.gladiatorbench.com/signin",
     "https://github.com/Loothore907/gladiator-core",
     "https://github.com/Loothore907/gladiator-ledger",
 )
