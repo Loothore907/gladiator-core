@@ -282,8 +282,9 @@ LIVE_LEVELS = ("easy", "standard")  # harder levels take too long and cost too m
 OWN_LINE = 10  # races with a visitor's own key that may wait for a place at once
 OWN_WAIT_S = 15 * 60  # how long one waits for a place before it is refused
 # Races one provider key may start in an hour, from any address. Six is one about every ten minutes: more than a
-# person racing by hand starts (one at a time per visitor, each race several minutes), half of what one address
-# may start, and it means filling the hour all visitors share (120) takes twenty keys that providers accept, not one.
+# person racing by hand starts (one at a time per visitor, each race several minutes), and half of what one
+# address may start. One key sent from many addresses can then no longer fill the hour all visitors share (120)
+# alone; someone holding enough keys that providers accept still can.
 OWN_PER_KEY = 6
 HEARTBEAT_S = 10  # hosts cut a stream that stays silent; a comment line keeps it open
 MAX_BODY = 8192  # a description of 1,200 characters, in any alphabet, with the rest of the request
@@ -569,6 +570,14 @@ class Races:
         self.own_keys = bool(own_keys)
         self.own_per_hour, self.own_per_hour_all = int(own_per_hour), int(own_per_hour_all)
         self.own_per_key = int(own_per_key)
+        # a limit of 0 would refuse every own-key race while saying when the next could start, from a count that
+        # has none: say so at start instead (turn such races off by leaving out --own-keys)
+        for flag, value in (("--own-keys-per-hour", self.own_per_hour), ("--own-keys-per-key", self.own_per_key)):
+            if value < 1:
+                raise SystemExit(
+                    f"{flag} must be at least 1 (got {value}). To take no races with a visitor's own key, leave out "
+                    "--own-keys."
+                )
         self.own_by_key: dict[str, list[float]] = {}
         self._own_key_secret = secrets.token_bytes(32)
         self.own_started: dict[str, list[float]] = {}

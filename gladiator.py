@@ -799,14 +799,14 @@ def main(argv=None):
         "--own-keys-per-hour",
         type=int,
         default=12,
-        help="races with their own key one address may start in an hour (default 12)",
+        help="races with their own key one address may start in an hour, at least 1 (default 12)",
     )
     sv.add_argument(
         "--own-keys-per-key",
         type=int,
         default=6,  # engine/serve.py OWN_PER_KEY says why
         help="races one provider key may start in an hour, from any address, so one key sent from many addresses "
-        "cannot take the hour all visitors share (default 6)",
+        "cannot take the hour all visitors share alone; at least 1 (default 6)",
     )
     sv.add_argument(
         "--own-keys-parallel",

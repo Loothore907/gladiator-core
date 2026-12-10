@@ -1230,6 +1230,19 @@ class VisitorKeyTests(unittest.TestCase):
                 self.assertNotIn(mark, written)
                 self.assertNotIn(mark, "\n".join(said))
 
+    def test_a_limit_below_one_race_an_hour_is_refused_when_the_server_starts(self):
+        for flag, option in (("--own-keys-per-key", "own_per_key"), ("--own-keys-per-hour", "own_per_hour")):
+            for value in (0, -1):
+                with TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as no:
+                    make(tmp, own_keys=True, **{option: value})
+                self.assertIn(f"{flag} must be at least 1 (got {value})", str(no.exception))
+        with TemporaryDirectory() as tmp, mock.patch("builtins.print"):  # one is the least, and it works
+            races = make(tmp, own_keys=True, own_per_hour=1, own_per_key=1)
+            races.run(self.ask(), lambda e: None, "198.51.100.1")
+            with self.assertRaises(serve.Refused) as no:
+                races.run(self.ask(), lambda e: None, "198.51.100.2")
+            self.assertEqual(no.exception.status, 429)
+
     def test_a_key_whose_hour_is_full_is_refused_before_any_provider_is_asked_or_the_address_counted(self):
         from providers.scripted import ScriptedProvider
 

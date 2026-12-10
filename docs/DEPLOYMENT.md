@@ -101,14 +101,15 @@ uv run gladiator serve                                # this machine only, your 
     the race, and the record says who paid (`own_keys: true`), so the operator's own spend can still be added
     up from the records.
   - One scenario at a time: batches are not offered. The one-race-at-a-time rule holds, and one address may
-    start so many an hour (`--own-keys-per-hour`, 12), a refused key counted too, so the server is neither one
+    start so many an hour (`--own-keys-per-hour`, at least 1, default 12), a refused key counted too, so the server is neither one
     visitor's alone nor a place to try keys out. All addresses together share a larger hour (120), and that
     one counts a race only as it actually starts, its keys accepted and its place in the lane taken: requests
     with keys no provider takes, and requests whose viewer leaves the line or whose wait runs out, use up their
     own address's hour and nobody else's. A race whose turn comes after the shared hour has filled is refused
     then, so the hour never holds more than it takes. One provider key may also start only so many races an hour,
-    from any addresses (`--own-keys-per-key`, 6: about one every ten minutes, half of one address's hour), so
-    filling the shared hour takes twenty keys that providers accept, not one key sent from many addresses. It is
+    from any addresses (`--own-keys-per-key`, at least 1, default 6: about one every ten minutes, half of one
+    address's hour), so one key sent from many addresses can no longer fill the shared hour alone; someone with
+    enough keys that providers accept still can, so watch the hour's count. It is
     counted the same way, as the race starts and in the same step, and a race refused by either hour is counted
     by neither. A key is counted by an HMAC of it under a secret the server makes when it starts and never
     writes: that mark stays in memory for the hour only, and neither it nor the key is written or logged. An
