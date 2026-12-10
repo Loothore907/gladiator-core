@@ -102,7 +102,9 @@ uv run gladiator serve                                # this machine only, your 
     up from the records.
   - One scenario at a time: batches are not offered. The one-race-at-a-time rule holds, and one address may
     start so many an hour (`--own-keys-per-hour`, 12), a refused key counted too, so the server is neither one
-    visitor's alone nor a place to try keys out. Behind a host's proxy, name the header the proxy writes the
+    visitor's alone nor a place to try keys out. All addresses together share a larger hour (120), and that
+    one counts only races whose keys their providers accepted: requests with keys no provider takes use up
+    their own address's hour and nobody else's. Behind a host's proxy, name the header the proxy writes the
     visitor's address into (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is believed only
     if it is named.
   - Only tests that generate a fresh world for each attempt should be on offer to it: whether a visitor's key

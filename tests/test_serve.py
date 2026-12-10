@@ -1040,8 +1040,10 @@ class VisitorKeyTests(unittest.TestCase):
         self.assertEqual(self.races.ledger.state["spent_usd"], 0.0)
         self.assertFalse(self.races.busy.locked())  # the next race can start
         self.assertNotIn(self.KEY, self.everything_written())
-        # a refused key is counted like a race, so the server is no place to try keys out
+        # a refused key is counted against its own address, so the server is no place to try keys out
         self.assertEqual(sum(len(v) for v in self.races.own_started.values()), 1)
+        # ... and against nobody else: the hour all visitors share counts only races whose keys were accepted
+        self.assertEqual(self.races.own_accepted, [])
 
     def test_why_a_key_was_refused_is_said_without_the_providers_own_words(self):
         from providers.base import KeyRefused, Provider, hide_key, refusal
@@ -1150,13 +1152,46 @@ class VisitorKeyTests(unittest.TestCase):
         self.assertIn("3 races an hour", no.exception.reason)
         self.races.admit_own("203.0.113.9", now=1100.0)  # another visitor is not held up by the first
         self.races.admit_own("203.0.113.5", now=1000.0 + 3601)  # and an hour later the first may again
-        with TemporaryDirectory() as tmp:  # all visitors together have a limit too
+        with TemporaryDirectory() as tmp:  # all visitors together have a limit too, counted once keys are accepted
             small = make(tmp, own_keys=True, own_per_hour=5, own_per_hour_all=2)
-            small.admit_own("a", now=1.0)
-            small.admit_own("b", now=2.0)
+            for n, who in enumerate("ab"):
+                small.admit_own(who, now=1.0 + n)
+                small.count_own(now=1.0 + n)
             with self.assertRaises(serve.Refused) as full:
-                small.admit_own("c", now=3.0)
+                small.admit_own("c", now=3.0)  # refused before it is counted or any provider is asked
             self.assertEqual(full.exception.status, 429)
+            self.assertNotIn("c", small.own_started)
+            with self.assertRaises(serve.Refused) as late:
+                small.count_own(now=3.0)  # and one whose keys were being checked as the hour filled
+            self.assertEqual(late.exception.status, 429)
+            small.admit_own("c", now=3601.5)  # an hour after the first of the two, there is room for one
+            small.count_own(now=3601.5)
+            self.assertEqual(small.own_accepted, [2.0, 3601.5])
+
+    def test_requests_with_keys_no_provider_accepts_do_not_use_up_the_hour_all_visitors_share(self):
+        from providers.base import KeyRefused
+        from providers.scripted import ScriptedProvider
+
+        with TemporaryDirectory() as tmp:
+            races = make(tmp, own_keys=True, own_per_hour=2, own_per_hour_all=3)
+            ask = self.ask()
+            no = KeyRefused("scripted", "scripted did not accept this key (AuthenticationError, HTTP 401).")
+            with mock.patch.object(ScriptedProvider, "check_key", side_effect=no), mock.patch("builtins.print"):
+                # many addresses, each sending keys that are refused until its own hour is used
+                for n in range(20):
+                    for _ in range(2):
+                        with self.assertRaises(serve.Refused) as refused:
+                            races.run(ask, lambda e: None, f"198.51.100.{n}")
+                        self.assertEqual(refused.exception.status, 403)
+                    with self.assertRaises(serve.Refused) as spent:
+                        races.run(ask, lambda e: None, f"198.51.100.{n}")
+                    self.assertEqual(spent.exception.status, 429)  # that address has used its own hour
+            self.assertEqual(races.own_accepted, [])  # none of it was a race
+            # a visitor with a key that is accepted is not held up by any of it
+            with mock.patch("builtins.print"):
+                sealed, _ = races.run(ask, lambda e: None, "203.0.113.7")
+            self.assertTrue(sealed["body"]["own_keys"])
+            self.assertEqual(len(races.own_accepted), 1)
 
     def test_a_visitor_is_told_apart_by_the_header_the_server_was_told_to_trust_and_by_no_other(self):
         with mock.patch("builtins.print"):
