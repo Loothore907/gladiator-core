@@ -1445,6 +1445,117 @@ class OwnKeyLaneTests(unittest.TestCase):
         self.go.set()
         first["thread"].join(30)
 
+    def test_the_hour_all_visitors_share_counts_a_race_only_once_it_starts(self):
+        races, ask = self.lane(own_parallel=1, own_wait_s=0.5)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        self.assertEqual(len(races.own_accepted), 1)  # the race that started is counted
+        # one viewer leaves the line, another waits longer than this runner waits: neither ever started
+        gone = threading.Event()
+        left = self.start(races, ask, "203.0.113.2", gone)
+        self.until(lambda: self.queued(left))
+        self.assertEqual(len(races.own_accepted), 1)  # waiting in line is not counted
+        gone.set()
+        left["thread"].join(10)
+        self.assertIn("left the line", left["refused"].reason)
+        late = self.start(races, ask, "203.0.113.3")
+        late["thread"].join(10)
+        self.assertIn("No place for a race with your own key came free", late["refused"].reason)
+        self.assertEqual(len(races.own_accepted), 1)  # neither took a slot of the shared hour
+        self.assertEqual(sum(len(v) for v in races.own_started.values()), 3)  # each still counts for its address
+        self.go.set()
+        first["thread"].join(30)
+        races.run(dict(ask), lambda event: None, "203.0.113.2")  # the one who left may race, and is counted
+        self.assertEqual(len(races.own_accepted), 2)
+
+    def test_a_race_that_waited_is_refused_at_its_start_if_the_shared_hour_filled_meanwhile(self):
+        races, ask = self.lane(own_parallel=1, own_per_hour_all=2)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        # two more are let into the line: one start of the two the hour takes is left, and waiting is not a start
+        second = self.start(races, ask, "203.0.113.2")
+        self.until(lambda: self.queued(second))
+        third = self.start(races, ask, "203.0.113.3")
+        self.until(lambda: self.queued(third))
+        self.assertEqual(len(races.own_accepted), 1)
+        self.go.set()  # the first ends, the second starts and fills the hour, the third's turn comes too late
+        for out in (first, second, third):
+            out["thread"].join(30)
+        self.assertIn("sealed", first)
+        self.assertIn("sealed", second, second.get("refused"))
+        self.assertEqual(third["refused"].status, 429)
+        self.assertEqual(third["refused"].reason, serve.Races.OWN_HOUR_FULL)
+        self.assertEqual(len(races.own_accepted), 2)  # never more than the hour takes
+        self.assertEqual(races.health()["own"], {"places": 1, "running": 0, "waiting": 0})  # its place given back
+        self.assertEqual(races.own_here, set())
+        self.assertEqual(len(list((Path(self.tmp.name) / "runs").glob("*/record.json"))), 2)
+        with self.assertRaises(serve.Refused) as full:  # while the hour is full, nobody new is let into the line
+            races.run(dict(ask), lambda event: self.fail(f"told {event}"), "203.0.113.4")
+        self.assertEqual(full.exception.status, 429)
+
+    def test_the_shared_hour_never_takes_more_than_its_number_however_many_start_at_once(self):
+        races, _ = self.lane()
+        self.assertEqual(races.own_per_hour_all, 120)
+        ready = threading.Barrier(200)
+        refused = []
+
+        def go():
+            ready.wait(10)
+            try:
+                races.count_own(now=1000.0)
+            except serve.Refused as no:
+                refused.append(no.status)
+
+        threads = [threading.Thread(target=go) for _ in range(200)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        self.assertEqual(len(races.own_accepted), 120)
+        self.assertEqual(refused, [429] * 80)
+
+    def test_an_ipv6_visitor_counts_as_their_whole_64_and_an_ipv4_one_as_their_address(self):
+        visitor = serve.Races.visitor
+        self.assertEqual(visitor("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(visitor("2001:db8:1:2:ffff:ffff:ffff:ffff"), "2001:db8:1:2::/64")
+        self.assertEqual(visitor("2001:DB8:1:2::9"), "2001:db8:1:2::/64")
+        self.assertEqual(visitor("fe80::1%eth0"), "fe80::/64")
+        self.assertNotEqual(visitor("2001:db8:1:3::1"), visitor("2001:db8:1:2::1"))
+        self.assertEqual(visitor("203.0.113.5"), "203.0.113.5")
+        self.assertEqual(visitor("::ffff:203.0.113.5"), "203.0.113.5")  # IPv4 written as IPv6 is IPv4
+        self.assertEqual(
+            (visitor(None), visitor(""), visitor("not-an-address")), ("unknown", "unknown", "not-an-address")
+        )
+
+        races, ask = self.lane()  # five races an hour for one visitor
+        for n in range(5):  # five addresses of one /64 use up that /64's hour together
+            races.admit_own(f"2001:db8:1:2::{n + 1}", now=1000.0)
+        with self.assertRaises(serve.Refused) as no:
+            races.admit_own("2001:db8:1:2:dead:beef:0:1", now=1000.0)
+        self.assertEqual(no.exception.status, 429)
+        self.assertIn("5 races an hour", no.exception.reason)
+        races.admit_own("2001:db8:1:3::1", now=1000.0)  # the next /64 is another visitor
+        self.assertEqual(len(races.own_started["2001:db8:1:2::/64"]), 5)
+        self.assertEqual(len(races.own_started["2001:db8:1:3::/64"]), 1)
+        races.admit_own("::ffff:203.0.113.5", now=1000.0)
+        races.admit_own("203.0.113.5", now=1000.0)
+        self.assertEqual(len(races.own_started["203.0.113.5"]), 2)
+
+    def test_two_addresses_of_one_64_have_one_race_running_or_waiting_between_them(self):
+        races, ask = self.lane(own_parallel=2)
+        first = self.start(races, ask, "2001:db8:1:2::1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        with self.assertRaises(serve.Refused) as no:
+            races.run(dict(ask), lambda event: None, "2001:db8:1:2::2")
+        self.assertEqual(no.exception.status, 409)
+        self.assertIn("already have a race", no.exception.reason)
+        other = self.start(races, ask, "2001:db8:1:3::1")  # another /64 takes the second place
+        self.assertTrue(self.inside.acquire(timeout=10))
+        self.go.set()
+        for out in (first, other):
+            out["thread"].join(30)
+            self.assertIn("sealed", out, out.get("refused"))
+
 
 class ConditionsTests(unittest.TestCase):
     """A runner can race under more than one budget per attempt (`--track`). A model is raced under the budget it

@@ -64,6 +64,7 @@ import datetime
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import math
 import os
@@ -552,8 +553,10 @@ class Races:
         # no key of its own for them. `own_per_hour`: such races one address may start in an hour, and
         # `own_per_hour_all` all addresses together, so nobody can keep the one place a race has to themselves.
         # The two are counted apart. An address is counted for every request it makes, accepted key or not
-        # (`own_started`). The hour all addresses share counts only races whose keys their providers accepted
-        # (`own_accepted`), so requests with keys no provider takes cannot use it up for everyone else.
+        # (`own_started`). The hour all addresses share counts only races that actually start: keys accepted
+        # and a place in the lane taken (`own_accepted`), so neither requests with keys no provider takes nor
+        # requests that leave the line or wait too long can use it up for everyone else. An IPv6 address counts
+        # as its whole /64, the block one home or one machine is usually given (see `visitor`).
         self.own_keys = bool(own_keys)
         self.own_per_hour, self.own_per_hour_all = int(own_per_hour), int(own_per_hour_all)
         self.own_started: dict[str, list[float]] = {}
@@ -869,14 +872,33 @@ class Races:
 
     OWN_HOUR_FULL = "This runner has started as many races this hour as it takes. Try again later."
 
+    @staticmethod
+    def visitor(client: str | None) -> str:
+        """Who a request counts as, for the limits on races with a visitor's own key. An IPv4 address is itself.
+        An IPv6 address counts as its /64: one home or one machine is usually given a whole /64, so counting
+        each address in it apart would let one visitor take as many turns as they have addresses. An IPv4
+        address written as IPv6 (::ffff:203.0.113.5) is the IPv4 address. Anything else is counted as written."""
+        text = str(client or "").strip()
+        if not text:
+            return "unknown"
+        try:
+            address = ipaddress.ip_address(text.split("%", 1)[0])  # a zone (fe80::1%eth0) names no other visitor
+        except ValueError:
+            return text
+        if isinstance(address, ipaddress.IPv6Address):
+            if address.ipv4_mapped is not None:
+                return str(address.ipv4_mapped)
+            return str(ipaddress.IPv6Network((address, 64), strict=False))
+        return str(address)
+
     def admit_own(self, client: str | None, now: float | None = None) -> None:
         """Count one request for a race with a visitor's own key against its address, or refuse it: so many an
-        hour for one address. A key that turns out not to be accepted is counted against its address too, so
-        this server is no place to try keys out. It is not counted against the hour all addresses share: that
-        is `count_own`, once the providers have accepted the keys. While that hour is full the request is
-        refused here, before it is counted and before any provider is asked."""
+        hour for one address (an IPv6 address as its /64, see `visitor`). A key that turns out not to be
+        accepted is counted against its address too, so this server is no place to try keys out. It is not
+        counted against the hour all addresses share: that is `count_own`, once the race actually starts. While
+        that hour is full the request is refused here, before it is counted and before any provider is asked."""
         now = time.time() if now is None else now
-        who = str(client or "unknown")
+        who = self.visitor(client)
         with self.own_lock:
             for address in list(self.own_started):
                 self.own_started[address] = [t for t in self.own_started[address] if now - t < 3600]
@@ -896,8 +918,10 @@ class Races:
             self.own_started.setdefault(who, []).append(now)
 
     def count_own(self, now: float | None = None) -> None:
-        """Count one race against the hour all addresses share, or refuse it. Called once the providers have
-        accepted its keys, and never before: a request whose key is refused takes nothing from anyone else."""
+        """Count one race against the hour all addresses share, or refuse it. Called as the race starts: its keys
+        accepted and its place in the lane taken, and never before. A request whose key is refused, whose viewer
+        leaves the line, or whose wait runs out takes nothing from anyone else. The count and the check are one
+        step under the lock, so the hour never holds more than it takes."""
         now = time.time() if now is None else now
         with self.own_lock:
             self.own_accepted = [t for t in self.own_accepted if now - t < 3600]
@@ -911,9 +935,9 @@ class Races:
 
     def join_own_lane(self, client: str | None) -> dict:
         """A ticket for one race with a visitor's own key: a place now if one is free and nobody waits, else a
-        place at the end of the line. Refused for an address that already has such a race running or waiting,
-        and when the line is full. Nothing is counted or spent here."""
-        who = str(client or "unknown")
+        place at the end of the line. Refused for an address (an IPv6 address as its /64) that already has such a
+        race running or waiting, and when the line is full. Nothing is counted or spent here."""
+        who = self.visitor(client)
         with self.own_turn:
             if who in self.own_here:
                 raise Refused(
@@ -1205,10 +1229,10 @@ class Races:
             try:
                 self.admit_own(client)
                 self.check_keys(ask)  # a key its provider refuses never waits in line
-                self.count_own()  # only now is it one of the races all visitors share an hour for
                 self.wait_own_turn(ticket, on_event, gone)
                 suite = self.suite_for(ask)
                 sides = {"A": providers.parse(ask["a"])[0], "B": providers.parse(ask["b"])[0]}
+                self.count_own()  # only now, as it starts, is it one of the races all visitors share an hour for
             except BaseException:
                 release()
                 raise
