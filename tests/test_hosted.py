@@ -91,7 +91,9 @@ class SpaceTests(WithARunner):
         self.assertEqual(self.spaces.open_link(fresh.split("t=", 1)[1])[0], name)
         packed, signature = token.split(".")
         moved = hosted._packed(hosted._unpacked(packed).replace("org-acme-ltd", "org-other"))  # point it elsewhere
-        for bad in (token[:-2] + "00", f"{moved}.{signature}", packed, "", "a.b"):
+        # a signature with its end changed: to "00", or to "ff" for the one signature in 256 that ends in "00"
+        changed = token[:-2] + ("ff" if token.endswith("00") else "00")
+        for bad in (changed, f"{moved}.{signature}", packed, "", "a.b"):
             with self.assertRaises(serve.Refused, msg=bad) as gone:
                 self.spaces.open_link(bad)
             self.assertEqual(gone.exception.status, 404)
