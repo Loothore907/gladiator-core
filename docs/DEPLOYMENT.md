@@ -103,10 +103,14 @@ uv run gladiator serve                                # this machine only, your 
   - One scenario at a time: batches are not offered. The one-race-at-a-time rule holds, and one address may
     start so many an hour (`--own-keys-per-hour`, 12), a refused key counted too, so the server is neither one
     visitor's alone nor a place to try keys out. All addresses together share a larger hour (120), and that
-    one counts only races whose keys their providers accepted: requests with keys no provider takes use up
-    their own address's hour and nobody else's. Behind a host's proxy, name the header the proxy writes the
-    visitor's address into (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is believed only
-    if it is named.
+    one counts a race only as it actually starts, its keys accepted and its place in the lane taken: requests
+    with keys no provider takes, and requests whose viewer leaves the line or whose wait runs out, use up their
+    own address's hour and nobody else's. A race whose turn comes after the shared hour has filled is refused
+    then, so the hour never holds more than it takes. An IPv6 address counts as its whole /64 (the block one
+    home or machine is usually given), for both its hour and its one race at a time; an IPv4 address counts as
+    itself, also when written as IPv6 (`::ffff:203.0.113.5`). Behind a host's proxy, name the header the proxy
+    writes the visitor's address into (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is
+    believed only if it is named.
   - Only tests that generate a fresh world for each attempt should be on offer to it: whether a visitor's key
     is enrolled in a provider's data-sharing programme cannot be known, and a fixed or holdout test must never
     run through such a key. The base suites the race runner uses hold generated tests only.
