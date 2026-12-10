@@ -551,9 +551,13 @@ class Races:
         # for. `own_models`: the models such a race may use (default: the server's own list); this server needs
         # no key of its own for them. `own_per_hour`: such races one address may start in an hour, and
         # `own_per_hour_all` all addresses together, so nobody can keep the one place a race has to themselves.
+        # The two are counted apart. An address is counted for every request it makes, accepted key or not
+        # (`own_started`). The hour all addresses share counts only races whose keys their providers accepted
+        # (`own_accepted`), so requests with keys no provider takes cannot use it up for everyone else.
         self.own_keys = bool(own_keys)
         self.own_per_hour, self.own_per_hour_all = int(own_per_hour), int(own_per_hour_all)
         self.own_started: dict[str, list[float]] = {}
+        self.own_accepted: list[float] = []
         self.own_lock = threading.Lock()
         # Races with a visitor's own key have a lane of their own, beside the one place the server's own races and
         # the checking of a test share (`busy`): they spend the visitor's money, not this server's, and spend most
@@ -863,10 +867,14 @@ class Races:
             "track": self.track_asked(ask, a, b, 1),
         }
 
+    OWN_HOUR_FULL = "This runner has started as many races this hour as it takes. Try again later."
+
     def admit_own(self, client: str | None, now: float | None = None) -> None:
-        """Count one race with a visitor's own key against its address, or refuse it: so many an hour for one
-        address, and so many for all of them. A key that turns out not to be accepted is counted too, so this
-        server is no place to try keys out."""
+        """Count one request for a race with a visitor's own key against its address, or refuse it: so many an
+        hour for one address. A key that turns out not to be accepted is counted against its address too, so
+        this server is no place to try keys out. It is not counted against the hour all addresses share: that
+        is `count_own`, once the providers have accepted the keys. While that hour is full the request is
+        refused here, before it is counted and before any provider is asked."""
         now = time.time() if now is None else now
         who = str(client or "unknown")
         with self.own_lock:
@@ -874,6 +882,7 @@ class Races:
                 self.own_started[address] = [t for t in self.own_started[address] if now - t < 3600]
                 if not self.own_started[address]:
                     del self.own_started[address]
+            self.own_accepted = [t for t in self.own_accepted if now - t < 3600]
             mine = self.own_started.get(who, [])
             if len(mine) >= self.own_per_hour:
                 wait = max(1, math.ceil((3600 - (now - mine[0])) / 60))
@@ -882,9 +891,19 @@ class Races:
                     f"This runner starts {self.own_per_hour} races an hour with one visitor's own key, and yours "
                     f"are used. The next one can start in about {wait} minute(s).",
                 )
-            if sum(len(v) for v in self.own_started.values()) >= self.own_per_hour_all:
-                raise Refused(429, "This runner has started as many races this hour as it takes. Try again later.")
+            if len(self.own_accepted) >= self.own_per_hour_all:
+                raise Refused(429, self.OWN_HOUR_FULL)
             self.own_started.setdefault(who, []).append(now)
+
+    def count_own(self, now: float | None = None) -> None:
+        """Count one race against the hour all addresses share, or refuse it. Called once the providers have
+        accepted its keys, and never before: a request whose key is refused takes nothing from anyone else."""
+        now = time.time() if now is None else now
+        with self.own_lock:
+            self.own_accepted = [t for t in self.own_accepted if now - t < 3600]
+            if len(self.own_accepted) >= self.own_per_hour_all:
+                raise Refused(429, self.OWN_HOUR_FULL)
+            self.own_accepted.append(now)
 
     def own_lane(self) -> dict:
         with self.own_turn:
@@ -1186,6 +1205,7 @@ class Races:
             try:
                 self.admit_own(client)
                 self.check_keys(ask)  # a key its provider refuses never waits in line
+                self.count_own()  # only now is it one of the races all visitors share an hour for
                 self.wait_own_turn(ticket, on_event, gone)
                 suite = self.suite_for(ask)
                 sides = {"A": providers.parse(ask["a"])[0], "B": providers.parse(ask["b"])[0]}
