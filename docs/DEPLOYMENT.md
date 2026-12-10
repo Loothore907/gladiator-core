@@ -106,11 +106,16 @@ uv run gladiator serve                                # this machine only, your 
     one counts a race only as it actually starts, its keys accepted and its place in the lane taken: requests
     with keys no provider takes, and requests whose viewer leaves the line or whose wait runs out, use up their
     own address's hour and nobody else's. A race whose turn comes after the shared hour has filled is refused
-    then, so the hour never holds more than it takes. An IPv6 address counts as its whole /64 (the block one
-    home or machine is usually given), for both its hour and its one race at a time; an IPv4 address counts as
-    itself, also when written as IPv6 (`::ffff:203.0.113.5`). Behind a host's proxy, name the header the proxy
-    writes the visitor's address into (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is
-    believed only if it is named.
+    then, so the hour never holds more than it takes. One provider key may also start only so many races an hour,
+    from any addresses (`--own-keys-per-key`, 6: about one every ten minutes, half of one address's hour), so
+    filling the shared hour takes twenty keys that providers accept, not one key sent from many addresses. It is
+    counted the same way, as the race starts and in the same step, and a race refused by either hour is counted
+    by neither. A key is counted by an HMAC of it under a secret the server makes when it starts and never
+    writes: that mark stays in memory for the hour only, and neither it nor the key is written or logged. An
+    IPv6 address counts as its whole /64 (the block one home or machine is usually given), for both its hour
+    and its one race at a time; an IPv4 address counts as itself, also when written as IPv6
+    (`::ffff:203.0.113.5`). Behind a host's proxy, name the header the proxy writes the visitor's address into
+    (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is believed only if it is named.
   - Only tests that generate a fresh world for each attempt should be on offer to it: whether a visitor's key
     is enrolled in a provider's data-sharing programme cannot be known, and a fixed or holdout test must never
     run through such a key. The base suites the race runner uses hold generated tests only.
