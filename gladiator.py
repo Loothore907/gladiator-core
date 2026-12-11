@@ -181,6 +181,7 @@ def cmd_serve(args):
         own_models=args.own_key_model,
         tracks=tracks,
         own_per_hour=args.own_keys_per_hour,
+        own_per_key=args.own_keys_per_key,
         own_parallel=args.own_keys_parallel,
         client_header=args.client_address_header,
     )
@@ -244,7 +245,8 @@ def cmd_serve(args):
     if races.own_keys:
         out += (
             f"\n  own keys: a visitor may race with their own key ({len(races.own_models())} models, "
-            f"{races.own_per_hour} races an hour for one address, {races.own_places} at once beside this "
+            f"{races.own_per_hour} races an hour for one address and {races.own_per_key} for one key, "
+            f"{races.own_places} at once beside this "
             f"server's own, counted by "
             f"{args.client_address_header or 'the address of the connection'})"
         )
@@ -797,7 +799,14 @@ def main(argv=None):
         "--own-keys-per-hour",
         type=int,
         default=12,
-        help="races with their own key one address may start in an hour (default 12)",
+        help="races with their own key one address may start in an hour, at least 1 (default 12)",
+    )
+    sv.add_argument(
+        "--own-keys-per-key",
+        type=int,
+        default=6,  # engine/serve.py OWN_PER_KEY says why
+        help="races one provider key may start in an hour, from any address, so one key sent from many addresses "
+        "cannot take the hour all visitors share alone; at least 1 (default 6)",
     )
     sv.add_argument(
         "--own-keys-parallel",

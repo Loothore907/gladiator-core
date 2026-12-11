@@ -974,7 +974,9 @@ class VisitorKeyTests(unittest.TestCase):
 
     def test_a_race_is_played_with_the_visitors_key_and_none_of_the_servers_money_moves(self):
         offered = json.load(urllib.request.urlopen(f"{self.url}/options"))["own_keys"]
-        self.assertEqual(offered, {"models": MODELS, "cap_usd_per_race": 0.2, "per_hour": 3, "places": 1})
+        self.assertEqual(
+            offered, {"models": MODELS, "cap_usd_per_race": 0.2, "per_hour": 3, "per_key_hour": 6, "places": 1}
+        )
         before = json.loads(json.dumps(self.races.ledger.state))
         handed = []
         real = serve.providers.create
@@ -1193,6 +1195,103 @@ class VisitorKeyTests(unittest.TestCase):
             self.assertTrue(sealed["body"]["own_keys"])
             self.assertEqual(len(races.own_accepted), 1)
 
+    def test_one_key_starts_so_many_races_an_hour_from_however_many_addresses_and_is_never_kept(self):
+        import hashlib
+
+        said = []
+        with (
+            TemporaryDirectory() as tmp,
+            mock.patch("builtins.print", lambda *a, **k: said.append(" ".join(map(str, a)))),
+        ):
+            races = make(tmp, own_keys=True, own_per_hour=12, own_per_key=2)
+            self.assertEqual(serve.OWN_PER_KEY, 6)  # the default, beside the 12 an address and 120 for everyone
+            for client in ("198.51.100.1", "203.0.113.9"):
+                sealed, _ = races.run(self.ask(), lambda e: None, client)
+                self.assertTrue(sealed["body"]["own_keys"])
+            with self.assertRaises(serve.Refused) as no:  # a third address, even a whole /64, is the same key
+                races.run(self.ask(), lambda e: None, "2001:db8:9::1")
+            self.assertEqual(no.exception.status, 429)
+            self.assertIn("2 races an hour with any one key", no.exception.reason)
+            self.assertNotIn(self.KEY, no.exception.reason)
+            other = self.KEY.replace("tail", "two0")  # another key is not held up by the first
+            races.run(self.ask(keys={"scripted": other}), lambda e: None, "2001:db8:9::1")
+            self.assertEqual(len(races.own_accepted), 3)
+            # counted by a mark of the key, never the key, and not a plain hash anyone holding the key could match
+            self.assertEqual(sorted(len(v) for v in races.own_by_key.values()), [1, 2])
+            self.assertEqual(set(races.own_by_key), {races.key_mark(self.KEY), races.key_mark(other)})
+            self.assertNotIn(hashlib.sha256(self.KEY.encode()).hexdigest(), races.own_by_key)
+            with TemporaryDirectory() as again:  # a server started afresh marks the same key differently
+                self.assertNotEqual(make(again, own_keys=True).key_mark(self.KEY), races.key_mark(self.KEY))
+            for kept in (repr(races.own_by_key), repr(races.own_started), "\n".join(said)):
+                self.assertNotIn(self.KEY, kept)
+            written = "".join(p.read_text(encoding="utf-8") for p in Path(tmp).rglob("*") if p.is_file())
+            self.assertNotIn(self.KEY, written)
+            for mark in races.own_by_key:  # nor is the mark written or logged anywhere
+                self.assertNotIn(mark, written)
+                self.assertNotIn(mark, "\n".join(said))
+
+    def test_a_limit_below_one_race_an_hour_is_refused_when_the_server_starts(self):
+        for flag, option in (("--own-keys-per-key", "own_per_key"), ("--own-keys-per-hour", "own_per_hour")):
+            for value in (0, -1):
+                with TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as no:
+                    make(tmp, own_keys=True, **{option: value})
+                self.assertIn(f"{flag} must be at least 1 (got {value})", str(no.exception))
+        with TemporaryDirectory() as tmp, mock.patch("builtins.print"):  # one is the least, and it works
+            races = make(tmp, own_keys=True, own_per_hour=1, own_per_key=1)
+            races.run(self.ask(), lambda e: None, "198.51.100.1")
+            with self.assertRaises(serve.Refused) as no:
+                races.run(self.ask(), lambda e: None, "198.51.100.2")
+            self.assertEqual(no.exception.status, 429)
+
+    def test_a_key_whose_hour_is_full_is_refused_before_any_provider_is_asked_or_the_address_counted(self):
+        from providers.scripted import ScriptedProvider
+
+        with TemporaryDirectory() as tmp, mock.patch("builtins.print"):
+            races = make(tmp, own_keys=True, own_per_hour=12, own_per_key=1)
+            races.run(self.ask(), lambda e: None, "198.51.100.1")
+            with mock.patch.object(ScriptedProvider, "check_key", side_effect=AssertionError("asked")):
+                with self.assertRaises(serve.Refused) as no:
+                    races.run(self.ask(), lambda e: None, "198.51.100.2")
+            self.assertEqual(no.exception.status, 429)
+            self.assertNotIn("198.51.100.2", races.own_started)
+            self.assertEqual(len(races.own_accepted), 1)
+
+    def test_the_key_hour_is_checked_and_counted_in_one_step_and_rolls_by_the_hour(self):
+        races = make(self.tmp.name + "/locked", own_keys=True, own_per_key=6)
+        keys = {"scripted": self.KEY}
+        ready = threading.Barrier(50)
+        refused = []
+
+        def go():
+            ready.wait(10)
+            try:
+                races.count_own(now=1000.0, keys=keys)
+            except serve.Refused as no:
+                refused.append(no.status)
+
+        threads = [threading.Thread(target=go) for _ in range(50)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        self.assertEqual(len(races.own_by_key[races.key_mark(self.KEY)]), 6)
+        self.assertEqual(refused, [429] * 44)
+        self.assertEqual(len(races.own_accepted), 6)  # a race the key's hour refused takes no shared slot either
+
+        rolling = make(self.tmp.name + "/rolling", own_keys=True, own_per_key=6)
+        for n in range(6):
+            rolling.count_own(now=1000.0 + n, keys=keys)
+        with self.assertRaises(serve.Refused) as full:
+            rolling.count_own(now=1006.0, keys=keys)
+        self.assertIn("about 60 minute(s)", full.exception.reason)
+        rolling.count_own(now=4600.0, keys=keys)  # an hour after the first, there is room for one
+        with self.assertRaises(serve.Refused):
+            rolling.count_own(now=4600.5, keys=keys)
+        rolling.count_own(now=4601.0, keys=keys)  # and for the next as the second leaves the hour
+        self.assertEqual(
+            rolling.own_by_key[rolling.key_mark(self.KEY)], [1002.0, 1003.0, 1004.0, 1005.0, 4600.0, 4601.0]
+        )
+
     def test_a_visitor_is_told_apart_by_the_header_the_server_was_told_to_trust_and_by_no_other(self):
         with mock.patch("builtins.print"):
             # no header was named: one that a caller writes itself is not believed
@@ -1204,6 +1303,7 @@ class VisitorKeyTests(unittest.TestCase):
             # named: each visitor behind the proxy has a count of their own
             self.races.client_header = "Fly-Client-IP"
             self.races.own_started.clear()
+            self.races.own_by_key.clear()  # one key is sent throughout: its own hour is another test's
             for _ in range(3):
                 self.post(self.ask(), {"Fly-Client-IP": "198.51.100.1"}).read()
             self.assertEqual(self.refused(self.ask(), {"Fly-Client-IP": "198.51.100.1"})[0], 429)
@@ -1513,6 +1613,23 @@ class OwnKeyLaneTests(unittest.TestCase):
             t.join(10)
         self.assertEqual(len(races.own_accepted), 120)
         self.assertEqual(refused, [429] * 80)
+
+    def test_a_key_is_counted_only_once_its_race_starts(self):
+        races, ask = self.lane(own_parallel=1, own_per_key=1)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        waiting_ask = dict(ask, keys={"scripted": self.KEY.replace("tail", "wait")})
+        gone = threading.Event()
+        left = self.start(races, waiting_ask, "203.0.113.2", gone)
+        self.until(lambda: self.queued(left))
+        gone.set()
+        left["thread"].join(10)
+        self.assertIn("left the line", left["refused"].reason)
+        self.assertEqual(list(races.own_by_key), [races.key_mark(self.KEY)])  # the key that left used nothing
+        self.go.set()
+        first["thread"].join(30)
+        races.run(dict(waiting_ask), lambda event: None, "203.0.113.2")  # its one race this hour is still there
+        self.assertEqual(len(races.own_by_key[races.key_mark(waiting_ask["keys"]["scripted"])]), 1)
 
     def test_an_ipv6_visitor_counts_as_their_whole_64_and_an_ipv4_one_as_their_address(self):
         visitor = serve.Races.visitor

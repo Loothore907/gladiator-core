@@ -281,6 +281,11 @@ LOCAL_PAGE = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?")
 LIVE_LEVELS = ("easy", "standard")  # harder levels take too long and cost too much to watch live
 OWN_LINE = 10  # races with a visitor's own key that may wait for a place at once
 OWN_WAIT_S = 15 * 60  # how long one waits for a place before it is refused
+# Races one provider key may start in an hour, from any address. Six is one about every ten minutes: more than a
+# person racing by hand starts (one at a time per visitor, each race several minutes), and half of what one
+# address may start. One key sent from many addresses can then no longer fill the hour all visitors share (120)
+# alone; someone holding enough keys that providers accept still can.
+OWN_PER_KEY = 6
 HEARTBEAT_S = 10  # hosts cut a stream that stays silent; a comment line keeps it open
 MAX_BODY = 8192  # a description of 1,200 characters, in any alphabet, with the rest of the request
 REQUEST_TIMEOUT_S = 30  # a connection that sends or takes nothing for this long is closed
@@ -534,6 +539,7 @@ class Races:
         own_models: list[str] | None = None,
         own_per_hour: int = 12,
         own_per_hour_all: int = 120,
+        own_per_key: int = OWN_PER_KEY,
         own_parallel: int = 1,
         own_line: int = OWN_LINE,
         own_wait_s: float = OWN_WAIT_S,
@@ -557,8 +563,23 @@ class Races:
         # and a place in the lane taken (`own_accepted`), so neither requests with keys no provider takes nor
         # requests that leave the line or wait too long can use it up for everyone else. An IPv6 address counts
         # as its whole /64, the block one home or one machine is usually given (see `visitor`).
+        # `own_per_key`: races one provider key may start in an hour, from whatever addresses, so one key sent from
+        # many addresses cannot fill the shared hour either (see `OWN_PER_KEY`). A key is counted by a keyed hash
+        # (`own_by_key`) whose secret is made fresh each time the server starts and never leaves its memory: the
+        # count can tell one key from another for an hour and cannot be matched to a key anywhere else.
         self.own_keys = bool(own_keys)
         self.own_per_hour, self.own_per_hour_all = int(own_per_hour), int(own_per_hour_all)
+        self.own_per_key = int(own_per_key)
+        # a limit of 0 would refuse every own-key race while saying when the next could start, from a count that
+        # has none: say so at start instead (turn such races off by leaving out --own-keys)
+        for flag, value in (("--own-keys-per-hour", self.own_per_hour), ("--own-keys-per-key", self.own_per_key)):
+            if value < 1:
+                raise SystemExit(
+                    f"{flag} must be at least 1 (got {value}). To take no races with a visitor's own key, leave out "
+                    "--own-keys."
+                )
+        self.own_by_key: dict[str, list[float]] = {}
+        self._own_key_secret = secrets.token_bytes(32)
         self.own_started: dict[str, list[float]] = {}
         self.own_accepted: list[float] = []
         self.own_lock = threading.Lock()
@@ -872,6 +893,32 @@ class Races:
 
     OWN_HOUR_FULL = "This runner has started as many races this hour as it takes. Try again later."
 
+    def key_mark(self, key: str) -> str:
+        """What a provider key is counted by: an HMAC-SHA-256 of it under a secret made when this server started.
+        Never the key, and not a plain hash of it either, which anyone holding the key could work out and match."""
+        return hmac.new(self._own_key_secret, key.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def _key_marks(self, keys: dict | None) -> list[str]:
+        return list(dict.fromkeys(self.key_mark(k) for k in (keys or {}).values() if isinstance(k, str) and k))
+
+    def _key_hour_full(self, marks: list[str], now: float) -> Refused | None:
+        """The refusal for a race one of whose keys has started its hour's races, or None. Call under own_lock."""
+        for mark in list(self.own_by_key):
+            self.own_by_key[mark] = [t for t in self.own_by_key[mark] if now - t < 3600]
+            if not self.own_by_key[mark]:
+                del self.own_by_key[mark]
+        for mark in marks:
+            used = self.own_by_key.get(mark, [])
+            if len(used) >= self.own_per_key:
+                wait = max(1, math.ceil((3600 - (now - used[0])) / 60))
+                return Refused(
+                    429,
+                    f"This runner starts {self.own_per_key} races an hour with any one key, from wherever they are "
+                    f"sent, and that many have started with a key in this request. The next one can start in about "
+                    f"{wait} minute(s). Nothing was spent.",
+                )
+        return None
+
     @staticmethod
     def visitor(client: str | None) -> str:
         """Who a request counts as, for the limits on races with a visitor's own key. An IPv4 address is itself.
@@ -891,12 +938,13 @@ class Races:
             return str(ipaddress.IPv6Network((address, 64), strict=False))
         return str(address)
 
-    def admit_own(self, client: str | None, now: float | None = None) -> None:
+    def admit_own(self, client: str | None, now: float | None = None, keys: dict | None = None) -> None:
         """Count one request for a race with a visitor's own key against its address, or refuse it: so many an
         hour for one address (an IPv6 address as its /64, see `visitor`). A key that turns out not to be
         accepted is counted against its address too, so this server is no place to try keys out. It is not
         counted against the hour all addresses share: that is `count_own`, once the race actually starts. While
-        that hour is full the request is refused here, before it is counted and before any provider is asked."""
+        that hour is full, or the hour of one of its `keys` (see `count_own`), the request is refused here, before
+        it is counted and before any provider is asked."""
         now = time.time() if now is None else now
         who = self.visitor(client)
         with self.own_lock:
@@ -915,19 +963,29 @@ class Races:
                 )
             if len(self.own_accepted) >= self.own_per_hour_all:
                 raise Refused(429, self.OWN_HOUR_FULL)
+            full = self._key_hour_full(self._key_marks(keys), now)
+            if full is not None:
+                raise full
             self.own_started.setdefault(who, []).append(now)
 
-    def count_own(self, now: float | None = None) -> None:
+    def count_own(self, now: float | None = None, keys: dict | None = None) -> None:
         """Count one race against the hour all addresses share, or refuse it. Called as the race starts: its keys
         accepted and its place in the lane taken, and never before. A request whose key is refused, whose viewer
-        leaves the line, or whose wait runs out takes nothing from anyone else. The count and the check are one
-        step under the lock, so the hour never holds more than it takes."""
+        leaves the line, or whose wait runs out takes nothing from anyone else. Each of the race's `keys` is
+        counted too, against its own hour (`own_per_key`). The checks and the counts are one step under the lock,
+        so neither hour ever holds more than it takes, and a race refused by one is counted by neither."""
         now = time.time() if now is None else now
+        marks = self._key_marks(keys)
         with self.own_lock:
             self.own_accepted = [t for t in self.own_accepted if now - t < 3600]
             if len(self.own_accepted) >= self.own_per_hour_all:
                 raise Refused(429, self.OWN_HOUR_FULL)
+            full = self._key_hour_full(marks, now)
+            if full is not None:
+                raise full
             self.own_accepted.append(now)
+            for mark in marks:
+                self.own_by_key.setdefault(mark, []).append(now)
 
     def own_lane(self) -> dict:
         with self.own_turn:
@@ -1065,6 +1123,7 @@ class Races:
                     "models": self.own_models(),
                     "cap_usd_per_race": self.max_usd,
                     "per_hour": self.own_per_hour,
+                    "per_key_hour": self.own_per_key,  # races one key may start in an hour, from any address
                     # how many such races run at once, beside the server's own
                     "places": self.own_places,
                 }
@@ -1227,12 +1286,12 @@ class Races:
             ticket = self.join_own_lane(client)
             release = lambda: self.leave_own_lane(ticket)  # noqa: E731
             try:
-                self.admit_own(client)
+                self.admit_own(client, keys=keys)
                 self.check_keys(ask)  # a key its provider refuses never waits in line
                 self.wait_own_turn(ticket, on_event, gone)
                 suite = self.suite_for(ask)
                 sides = {"A": providers.parse(ask["a"])[0], "B": providers.parse(ask["b"])[0]}
-                self.count_own()  # only now, as it starts, is it one of the races all visitors share an hour for
+                self.count_own(keys=keys)  # only now, as it starts, is it counted: the shared hour, its keys
             except BaseException:
                 release()
                 raise
