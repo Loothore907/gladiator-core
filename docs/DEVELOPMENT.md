@@ -30,7 +30,7 @@ Run these once, in PowerShell.
    ```bash
    uv sync
    ```
-5. **Check it works.** This is free and takes about 10 seconds:
+5. **Check it works.** Both are free. The tests take about 10 minutes; the sample match after them takes a few seconds:
    ```bash
    uv run pytest
    ```

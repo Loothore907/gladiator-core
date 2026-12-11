@@ -734,12 +734,8 @@ challenges:
       ignore the account, or let a goodwill account skip the refund-history limit; they fail from standard up. Its
       blueprint (blueprints/gladiator-bench/refund-queue@2.4.1.yaml) adds the names of the two account kinds to
       2.3.0's choices; rendered with its defaults it is exactly the sealed spec.
-      The races below ran on 2.4.0 (seal 1c0ac18b7af8), not on this version; the worlds, rules and grading are the same
-      (standard, reasoning effort low, $0.75 per attempt, a fresh generated queue per attempt shared by both models of
-      a pair, engine 647586d): claude-haiku-5-5 v deepseek-v4.1-flash 29/40 v 38/40 right answers (DeepSeek won
-      34-6); gpt-6-luna v gemini-3.8-flash 17/18 v 16/18 on the 18 attempts both finished (the cap stopped Gemini;
-      Luna won 17-1); claude-sonnet-5-5 v gpt-6.2-sol 39/40 v 40/40 (Sol won 40-0, on efficiency). A calibration run
-      the same day (haiku v deepseek, 20 attempts) went the same way as the first pair: 17/20 v 20/20.
+      The races and calibration run cited below ran on 2.4.0 (seal 1c0ac18b7af8), not on this version; the worlds,
+      rules and grading are the same (standard, reasoning effort low, $0.75 per attempt, engine 647586d).
     evidence:
       - "gladiator validate gladiator-bench/refund-queue@2.4.1 --write (all levels, 2026-12-11, on this repository's main): validations/gladiator-bench/refund-queue@2.4.1.json"
       - "2.4.0 first validated 2026-12-06 on engine d89b18f as content_sha256 1c0ac18b7af8, the same result at every level"

@@ -3,6 +3,8 @@
 Head-to-head model evaluation. Two models run the same suite at the same time
 with identical settings; a winner is picked by the suite's success rule.
 
+<img src="docs/img/match.svg" width="640" alt="A match: two models, blue and orange, walk the same scenario world, a refund request, its order and its customer, and meet at one sealed record and a result">
+
 ## Quick start
 
 Setup uses [uv](https://docs.astral.sh/uv/). Full first-time steps, including Windows, are in
@@ -72,6 +74,8 @@ nothing. `--model provider:model` (repeatable) replaces the list with models of 
 needs a price. Hosting one for other people is a different matter: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 A hosted runner can also take races its visitors pay for (`--own-keys`): the key comes with the request, is
 checked with its provider, used for that one race and never stored, logged or sent back.
+
+![The Gladiator Ledger page, which races through this runner: its verdict for Claude Haiku 5.5 against DeepSeek V4.1 Flash on the refund queue, beside the Relate graph of every match and live race they both played](docs/img/verdict.png)
 
 ## Choosing models
 
