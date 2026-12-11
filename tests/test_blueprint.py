@@ -20,6 +20,7 @@ from engine import blueprint, packages
 from engine.validate import plain_problems, plain_summary, validate
 
 REFUNDS = "gladiator/refund-queue@2.3.0"
+ACCOUNTS = "gladiator-bench/refund-queue@2.4.0"  # forked from REFUNDS, with two more choices
 
 
 def sealed_spec(ref: str) -> dict:
@@ -153,9 +154,11 @@ class BlueprintTests(unittest.TestCase):
 class DescribeThenMatchTests(unittest.TestCase):
     def test_a_described_flow_finds_the_closest_test_and_says_what_matched(self):
         found = blueprint.find("an agent that handles refund requests for damaged orders")
-        self.assertEqual(found[0]["ref"], REFUNDS)
-        self.assertIn("refund", found[0]["matched"])
-        self.assertEqual(found[0]["choices"], len(blueprint.load(REFUNDS)["variables"]))
+        # Both refund queues match; between equal matches the one with more choices comes first.
+        self.assertEqual([f["ref"] for f in found[:2]], [ACCOUNTS, REFUNDS])
+        for f in found[:2]:
+            self.assertIn("refund", f["matched"])
+            self.assertEqual(f["choices"], len(blueprint.load(f["ref"])["variables"]))
 
     def test_nothing_is_invented_when_nothing_matches(self):
         self.assertEqual(blueprint.find("teach my parrot to whistle sea shanties"), [])
@@ -223,10 +226,11 @@ class CommandTests(unittest.TestCase):
     def test_blueprints_matches_a_description(self):
         out = self.run_cli("blueprints", "refund", "requests", "for", "damaged", "orders", "--json")
         matches = json.loads(out.stdout)["matches"]
-        # Two refund tests match these words equally well; the one that can be forked by choices is listed first.
-        self.assertEqual(matches[0]["ref"], REFUNDS)
-        self.assertEqual(matches[0]["score"], matches[1]["score"])
-        self.assertEqual((matches[0]["choices"] > 0, matches[1]["choices"]), (True, 0))
+        # Three refund tests match these words equally well; the ones that can be forked by choices are listed
+        # first, the one with more choices ahead.
+        self.assertEqual([m["ref"] for m in matches[:2]], [ACCOUNTS, REFUNDS])
+        self.assertEqual(len({m["score"] for m in matches[:3]}), 1)
+        self.assertEqual([m["choices"] for m in matches[:3]], [8, 6, 0])
 
     def test_fork_refuses_a_value_outside_the_choices_before_doing_anything(self):
         out = self.run_cli("fork", REFUNDS, "--to", "myteam/never-made", "--set", "refund_cap=1")

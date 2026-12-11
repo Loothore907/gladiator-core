@@ -718,6 +718,31 @@ challenges:
       - "gladiator validate gladiator/inventory-transfer@1.0.1 (runs in CI via tests)"
       - https://github.com/Loothore907/gladiator/actions/runs/44877738018  # (1.0.0) sol max 2/2, astra max 2/2
       - https://github.com/Loothore907/gladiator/actions/runs/44877739880  # (1.0.0) sol max 2/2, astra low 0/2
+  gladiator-bench/refund-queue@2.4.0:
+    status: community
+    since: 2026-12-11
+    notes: >-
+      Fork of gladiator/refund-queue@2.3.0 by Gladiator Bench, brought into this library as published (same id,
+      version and content_sha256; not re-sealed). Every customer has an account (normal, goodwill or frozen) that can
+      overturn the order either way: a goodwill account skips the status, age and amount rules, a frozen account is
+      always denied. On 2.3.0 the order alone settles about half of the requests, so a player could skip the customer
+      lookup and still be right; on 2.4.0 the lookup is needed for every request. Rules, tools and the other hazards
+      are those of 2.3.0. Passes automated validation at every level (easy to marathon), including three new naive
+      players that let the order settle it, ignore the account, or let a goodwill account skip the refund-history
+      limit; they fail from standard up. Its blueprint (blueprints/gladiator-bench/refund-queue@2.4.0.yaml) adds the
+      names of the two account kinds to 2.3.0's choices; rendered with its defaults it is exactly the sealed spec.
+      Raced 2026-12-07 (standard, reasoning effort low, $0.75 per attempt, a fresh generated queue per attempt shared
+      by both models of a pair, engine 647586d): claude-haiku-5-5 v deepseek-v4.1-flash 29/40 v 38/40 right answers
+      (DeepSeek won 34-6); gpt-6-luna v gemini-3.8-flash 17/18 v 16/18 on the 18 attempts both finished (the cap
+      stopped Gemini; Luna won 17-1); claude-sonnet-5-5 v gpt-6.2-sol 39/40 v 40/40 (Sol won 40-0, on efficiency).
+      A calibration run the same day (haiku v deepseek, 20 attempts) went the same way as the first pair: 17/20 v 20/20.
+    evidence:
+      - "gladiator validate gladiator-bench/refund-queue@2.4.0 --write (all levels, 2026-12-11, on this repository's main): validations/gladiator-bench/refund-queue@2.4.0.json"
+      - "first validated 2026-12-06 on engine d89b18f, the same result at every level"
+      - "race 20261207-195527-6661dd: claude-haiku-5-5 v openrouter:deepseek/deepseek-v4.1-flash-1017, 40 attempts"
+      - "race 20261207-201029-7c94e7: openrouter:openai/gpt-6-luna v openrouter:google/gemini-3.8-flash, 18 attempts both finished"
+      - "race 20261207-202031-6942d1: claude-sonnet-5-5 v openrouter:openai/gpt-6.2-sol, 40 attempts"
+      - "calibration 20261207-104444-095de7: claude-haiku-5-5 v deepseek-v4.1-flash, 20 attempts"
   gladiator/refund-queue@2.3.0:
     status: community
     since: 2026-11-24

@@ -17,6 +17,7 @@ from engine import packages, serve
 SIX = str(Path(__file__).resolve().parent.parent / "suites" / "six_case_mvp.yaml")
 MODELS = ["scripted:golden", "scripted:silent"]
 REFUNDS = "gladiator/refund-queue@2.3.0"
+ACCOUNTS = "gladiator-bench/refund-queue@2.4.0"  # forked from REFUNDS, with two more choices
 DESCRIPTION = "We refund customers for damaged or late orders within 30 days. VIP customers get 45 days."
 READER = "openai:gpt-6-luna"
 CHOSEN = {"refund_window_days": "30", "premium_window_days": "45", "premium_tier": "vip"}
@@ -105,7 +106,10 @@ class DescribeTests(unittest.TestCase):
     def test_a_closer_test_that_cannot_be_adapted_is_named_not_hidden(self):
         with TemporaryDirectory() as tmp:
             found = make(tmp).describe({"description": "review access requests for employees"})
-            self.assertEqual(found["proposed"], REFUNDS)  # the only match with open choices, on one shared word
+            # the two refund queues are the only matches with open choices, on one shared word; the one with more
+            # choices is proposed
+            self.assertEqual(found["proposed"], ACCOUNTS)
+            self.assertEqual([m["ref"] for m in found["matches"]], [ACCOUNTS, REFUNDS])
             # only tests that rank above every adaptable one are named: one shared word is not "closer"
             self.assertEqual([c["ref"].split("@")[0] for c in found["closer"]], ["gladiator/access-review"])
 
@@ -357,12 +361,15 @@ class PageTests(unittest.TestCase):
             bare.server_close()
 
     def test_the_whole_walk_from_a_description_to_a_download(self):
-        self.assertEqual([t["ref"] for t in json.load(self.get("/fork/tests"))["tests"]], [REFUNDS])
+        self.assertEqual([t["ref"] for t in json.load(self.get("/fork/tests"))["tests"]], [REFUNDS, ACCOUNTS])
         self.assertFalse(self.post("/fork/status", {})["can_create"])
         token = self.post("/signin", {"invite": "judge-1"})["token"]
         self.assertTrue(self.post("/fork/status", {"token": token})["can_create"])
         found = self.post("/fork/describe", {"description": DESCRIPTION, "token": token})
+        # both refund queues match; "late" is in 2.3.0's words only, so it is proposed, and 2.4.0 can be chosen
         self.assertEqual(found["test"]["ref"], REFUNDS)
+        self.assertEqual([m["ref"] for m in found["matches"]][:2], [REFUNDS, ACCOUNTS])
+        self.assertEqual(self.post("/fork/choose", {"ref": ACCOUNTS})["ref"], ACCOUNTS)
         self.assertEqual(self.post("/fork/choose", {"ref": REFUNDS})["name"], found["test"]["name"])
         look = self.post("/fork/review", {"ref": REFUNDS, "values": CHOSEN, "token": token})
         self.assertEqual((look["problems"], look["broken"]), ({}, []))
@@ -391,7 +398,7 @@ class PageTests(unittest.TestCase):
 
     def test_a_long_description_in_any_alphabet_fits_in_one_request(self):
         found = self.post("/fork/describe", {"description": ("возврат refund 退款 " * 80)[:1190]})
-        self.assertEqual(found["proposed"], REFUNDS)
+        self.assertEqual(found["proposed"], ACCOUNTS)  # of the two refund queues, the one with more choices
 
 
 if __name__ == "__main__":

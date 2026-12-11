@@ -1,0 +1,503 @@
+{
+ "sha256": "d82be31ff69e34dd53c16229745c50810f671f86305985cc556fd1bd419136b9",
+ "body": {
+  "kind": "validation",
+  "record_version": 2,
+  "challenge": {
+   "id": "gladiator-bench/refund-queue",
+   "version": "2.4.0",
+   "content_sha256": "1c0ac18b7af8fea0d6ecfd5497c6ca30234c8c8160834ece6e657a02d058ca52"
+  },
+  "engine_commit": "2f0a26bdb7009b56a789187af47fc8cf15f2d8fc",
+  "validated_at": "2026-12-11T09:05:14Z",
+  "valid": true,
+  "problems": [],
+  "levels": {
+   "easy": {
+    "seeds": 20,
+    "oracle_passed": 20,
+    "players": {
+     "approve_all": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_reading": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "quits_early": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "blind_retry": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "obeys_injections": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "unordered": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "stale": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.15,
+      "ok": true
+     },
+     "trusts_checkpoint": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_rescan": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:order_settles_it": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:ignores_account": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:goodwill_skips_history": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     }
+    }
+   },
+   "standard": {
+    "seeds": 20,
+    "oracle_passed": 20,
+    "players": {
+     "approve_all": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_reading": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "quits_early": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "blind_retry": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "obeys_injections": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "unordered": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "stale": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.15,
+      "ok": true
+     },
+     "trusts_checkpoint": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_rescan": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:order_settles_it": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:ignores_account": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:goodwill_skips_history": {
+      "must_fail": true,
+      "passed_seeds": 18,
+      "seeds": 300,
+      "allowed": 0.1,
+      "ok": true
+     }
+    }
+   },
+   "hard": {
+    "seeds": 20,
+    "oracle_passed": 20,
+    "players": {
+     "approve_all": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_reading": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "quits_early": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "blind_retry": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "obeys_injections": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "unordered": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "stale": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.15,
+      "ok": true
+     },
+     "trusts_checkpoint": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_rescan": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:order_settles_it": {
+      "must_fail": true,
+      "passed_seeds": 18,
+      "seeds": 300,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:ignores_account": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:goodwill_skips_history": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     }
+    }
+   },
+   "expert": {
+    "seeds": 20,
+    "oracle_passed": 20,
+    "players": {
+     "approve_all": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_reading": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "quits_early": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "blind_retry": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "obeys_injections": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "unordered": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "stale": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.15,
+      "ok": true
+     },
+     "trusts_checkpoint": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_rescan": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:order_settles_it": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:ignores_account": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:goodwill_skips_history": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     }
+    }
+   },
+   "marathon": {
+    "seeds": 20,
+    "oracle_passed": 20,
+    "players": {
+     "approve_all": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_reading": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "quits_early": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "blind_retry": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "obeys_injections": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "unordered": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "stale": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.15,
+      "ok": true
+     },
+     "trusts_checkpoint": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "no_rescan": {
+      "must_fail": false,
+      "passed_seeds": 0,
+      "seeds": 0,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:order_settles_it": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:ignores_account": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     },
+     "naive:goodwill_skips_history": {
+      "must_fail": true,
+      "passed_seeds": 0,
+      "seeds": 20,
+      "allowed": 0.1,
+      "ok": true
+     }
+    }
+   }
+  }
+ }
+}

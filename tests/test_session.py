@@ -19,6 +19,7 @@ from engine import packages, session
 from providers.base import ProviderError, Reply, Usage
 
 REFUNDS = "gladiator/refund-queue@2.3.0"
+ACCOUNTS = "gladiator-bench/refund-queue@2.4.0"  # forked from REFUNDS, with two more choices
 DESCRIPTION = "We refund customers for damaged or late orders within 30 days. VIPs get 45. Never more than $250."
 
 
@@ -151,7 +152,7 @@ class ReaderTests(unittest.TestCase):
     def test_the_model_can_only_answer_inside_a_schema_built_from_the_declared_choices(self):
         self.read(pick_test={"ref": REFUNDS, "why": "Both decide refund requests."}, fill_choices={"not_covered": []})
         pick, fill = self.provider.seen[0]["tool"], self.provider.seen[1]["tool"]
-        self.assertEqual(pick.parameters["properties"]["ref"]["enum"], [REFUNDS, "none"])
+        self.assertEqual(pick.parameters["properties"]["ref"]["enum"], [REFUNDS, ACCOUNTS, "none"])
         self.assertTrue(pick.strict)
         window = fill.parameters["properties"]["refund_window_days"]
         self.assertEqual((window["type"], window["minimum"], window["maximum"]), ("integer", 7, 180))
@@ -298,8 +299,14 @@ class ChatCommandTests(unittest.TestCase):
         self.assertFalse((ROOT / "challenges" / "demo").exists())
 
     def test_a_wrong_answer_and_a_broken_rule_are_explained_and_asked_again(self):
-        typed = "\n".join(["refund requests", "y", "90", "60", "", "", "lots", "", "", "", "120", "x", "y", "n"])
+        # Both refund queues match "refund requests" and the one with more choices is proposed first: say no, pick
+        # the second (refund-queue 2.3.0) from the list, then answer its questions.
+        typed = "\n".join(
+            ["refund requests", "n", "2", "y", "90", "60", "", "", "lots", "", "", "", "120", "x", "y", "n"]
+        )
         said = self.chat(typed + "\n").stdout
+        self.assertIn(f"Closest test: Refund queue (customer accounts) ({ACCOUNTS})", said)
+        self.assertIn(f"Closest test: Refund queue ({REFUNDS})", said)
         self.assertIn("'lots' is not a whole number. Try again, or press Enter to keep 500.", said)
         self.assertIn("The premium window must be longer than the standard refund window.", said)
         self.assertIn("Again:  How many days do customers on your premium tier get instead?", said)
