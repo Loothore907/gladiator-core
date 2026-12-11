@@ -3,7 +3,7 @@
 Head-to-head model evaluation. Two models run the same suite at the same time
 with identical settings; a winner is picked by the suite's success rule.
 
-<p align="center"><img src="website/img/engine-helmet.jpg" width="100%" alt="A gladiator helmet cut open to show gears and circuits inside"></p>
+<p align="center"><img src="website/img/engine-helmet.jpg" width="480" alt="A gladiator helmet cut open to show gears and circuits inside"></p>
 
 ## Quick start
 

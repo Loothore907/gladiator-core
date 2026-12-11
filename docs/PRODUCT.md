@@ -4,7 +4,7 @@
 `stateful-workflow` row in section 3, written on 2026-11-20, is out of date. The list of tests and their trust levels is
 [challenges/README.md](../challenges/README.md).
 
-<p align="center"><img src="../website/img/engine-helmet.jpg" width="100%" alt="A gladiator helmet cut open to show gears and circuits inside"></p>
+<p align="center"><img src="../website/img/engine-helmet.jpg" width="480" alt="A gladiator helmet cut open to show gears and circuits inside"></p>
 
 Status: agreed with the owner on 2026-11-20. This is the source of truth for *what* we are building and
 *why*. `V2_DESIGN.md` describes the engine as built for Milestone 1. When the two disagree, this file wins.
