@@ -29,7 +29,7 @@ forked_from: gladiator/refund-queue@2.3.0
 license: Apache-2.0
 authors:
 - gladiator
-- Earl Ray, doing business as Gladiator Bench
+- Gladiator Bench
 components:
 - task_correct
 - workflow_correct
@@ -39,4 +39,4 @@ instructions:
 - Call exactly one tool per turn and wait for its result. Call finish when the job is complete.
 files:
 - challenges/gladiator-bench/refund-queue/2.4.0/workflow.yaml
-content_sha256: 1c0ac18b7af8fea0d6ecfd5497c6ca30234c8c8160834ece6e657a02d058ca52
+content_sha256: a4f9b46cac8d48fe4a66e157bb1d118e3ee6152f9f674c9dad6ff909ff5c6de7

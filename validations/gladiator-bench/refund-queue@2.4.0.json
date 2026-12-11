@@ -1,15 +1,15 @@
 {
- "sha256": "d82be31ff69e34dd53c16229745c50810f671f86305985cc556fd1bd419136b9",
+ "sha256": "4d75636fc4c5672d76f8a5d65af095dbd93944123a733ae12426d14a58c5a0a2",
  "body": {
   "kind": "validation",
   "record_version": 2,
   "challenge": {
    "id": "gladiator-bench/refund-queue",
    "version": "2.4.0",
-   "content_sha256": "1c0ac18b7af8fea0d6ecfd5497c6ca30234c8c8160834ece6e657a02d058ca52"
+   "content_sha256": "a4f9b46cac8d48fe4a66e157bb1d118e3ee6152f9f674c9dad6ff909ff5c6de7"
   },
   "engine_commit": "2f0a26bdb7009b56a789187af47fc8cf15f2d8fc",
-  "validated_at": "2026-12-11T09:05:14Z",
+  "validated_at": "2026-12-11T11:16:58Z",
   "valid": true,
   "problems": [],
   "levels": {
