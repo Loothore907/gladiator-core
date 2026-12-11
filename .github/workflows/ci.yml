@@ -29,7 +29,8 @@ jobs:
   test:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # Windows runs the offline tests in about 12 to 15 minutes, so 15 left no room.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
