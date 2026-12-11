@@ -4,7 +4,7 @@
 `stateful-workflow` row in section 3, written on 2026-11-20, is out of date. The list of tests and their trust levels is
 [challenges/README.md](../challenges/README.md).
 
-![A match: two models, blue and orange, walk the same scenario world and meet at one sealed record and a result](img/match.svg)
+<img src="img/match.svg" width="640" alt="A match: two models, blue and orange, walk the same scenario world and meet at one sealed record and a result">
 
 Status: agreed with the owner on 2026-11-20. This is the source of truth for *what* we are building and
 *why*. `V2_DESIGN.md` describes the engine as built for Milestone 1. When the two disagree, this file wins.

@@ -3,7 +3,7 @@
 Head-to-head model evaluation. Two models run the same suite at the same time
 with identical settings; a winner is picked by the suite's success rule.
 
-![A match: two models, blue and orange, walk the same scenario world, a refund request, its order and its customer, and meet at one sealed record and a result](docs/img/match.svg)
+<img src="docs/img/match.svg" width="640" alt="A match: two models, blue and orange, walk the same scenario world, a refund request, its order and its customer, and meet at one sealed record and a result">
 
 ## Quick start
 
