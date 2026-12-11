@@ -279,6 +279,25 @@ OWN_KEY = re.compile(r"[A-Za-z0-9_\-.:=+/]{8,400}")
 # A page served from this machine: http://localhost:8000, http://127.0.0.1:8790 and the like.
 LOCAL_PAGE = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?")
 LIVE_LEVELS = ("easy", "standard")  # harder levels take too long and cost too much to watch live
+LEVEL_ORDER = ("easy", "standard", "hard", "expert", "marathon")  # easiest first
+
+
+def live_levels(offered) -> list[str]:
+    """The levels a live race may be played at: easy and standard where the test offers them; for a test that
+    offers neither (one made only for hard play), its own easiest level, so every test of the library can be
+    raced. The cap of a race still stops it, whatever the level."""
+    levels = [lv for lv in LIVE_LEVELS if lv in offered]
+    if levels:
+        return levels
+    known = [lv for lv in LEVEL_ORDER if lv in offered]
+    return known[:1] or ["standard"]
+
+
+def default_level(levels) -> str:
+    """The level a race asks for when its request names none: standard where the test offers it."""
+    return "standard" if "standard" in levels else levels[0]
+
+
 OWN_LINE = 10  # races with a visitor's own key that may wait for a place at once
 OWN_WAIT_S = 15 * 60  # how long one waits for a place before it is refused
 # Races one provider key may start in an hour, from any address. Six is one about every ten minutes: more than a
@@ -622,7 +641,7 @@ class Races:
                 "name": node["name"],
                 "challenge": node["challenge"],
                 "status": node["provenance"].get("status"),
-                "levels": [lv for lv in LIVE_LEVELS if lv in offered] or ["standard"],
+                "levels": live_levels(offered),
             }
         # The conditions a race can be played under, smallest budget per attempt first. The base suite is one;
         # each `tracks` entry (a suite file and the cap of one race under it) adds another with the same tests and
@@ -872,7 +891,7 @@ class Races:
             if not OWN_KEY.fullmatch(key):
                 raise Refused(400, f"That does not look like a key for {name}: it has a space or a mark no key has.")
             keys[name] = key
-        level = ask.get("difficulty") or "standard"
+        level = ask.get("difficulty") or default_level(self.tasks[task]["levels"])
         if level not in self.tasks[task]["levels"]:
             raise Refused(400, f"Difficulty must be one of: {', '.join(self.tasks[task]['levels'])}.")
         profile = ask.get("profile") or "budget"
@@ -1229,7 +1248,7 @@ class Races:
                 raise Refused(
                     402, f"The live budget for {name} models is used up. Choose models from another provider."
                 )
-        level = ask.get("difficulty") or "standard"
+        level = ask.get("difficulty") or default_level(self.tasks[task]["levels"])
         if level not in self.tasks[task]["levels"]:
             raise Refused(400, f"Difficulty must be one of: {', '.join(self.tasks[task]['levels'])}.")
         profile = ask.get("profile") or "budget"
