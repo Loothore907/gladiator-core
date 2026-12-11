@@ -81,6 +81,17 @@ uv run gladiator serve                                # this machine only, your 
     conditions, and a results store must not pool them.
   - `/options` lists the conditions (`tracks`: budget per attempt and cap of one race, smallest first) and
     which each model is raced under (`placed`).
+- **The whole workflow library (`suites/library_small.yaml`, `suites/library_mid.yaml`).** The same conditions
+  as `small_tier.yaml` and `mid_tier.yaml` (the same name, defaults, scoring and budget per attempt), with every
+  generated workflow test of the library in them: the calibration suites' four, then refund reconciliation, job
+  queue recovery and refund queue (customer accounts). A race of one of the four is the same race from either
+  pair of files, so records from both are pooled. The calibration suites stay as they are, so a batch run from
+  them still plays four tests. To offer the whole library, start the runner with
+  `--suite suites/library_small.yaml --track suites/library_mid.yaml=1.00` in place of the calibration pair
+  (and the rest of its start command unchanged). A test that offers neither easy nor standard is raced live at
+  its own easiest level (`live_levels` in `engine/serve.py`: refund reconciliation at hard); the cap of a race
+  stops it as at any level. Fixed tests are not in these suites and must never be added: a fixed test never
+  runs through a visitor's key.
 - **A race its visitor pays for (`--own-keys`, off unless asked for).** A hosted runner can also take a race
   whose request carries the API key of each model's provider (`"keys": {"openrouter": "..."}`), so anyone with
   a key can race without a sign-in and without this server's money. What holds for such a race:

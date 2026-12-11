@@ -1359,12 +1359,12 @@ PLACED = {MODELS[0]: "small-tier", MODELS[1]: "mid-tier", MODELS[2]: "mid-tier",
 FOUR = [*MODELS, "scripted:outage"]
 
 
-def tiered(folder, tracks=((MID, 1.0),), max_usd=0.4, **more):
+def tiered(folder, tracks=((MID, 1.0),), max_usd=0.4, base=SMALL, **more):
     """A runner on the four workflow tests under the small budget, with the mid-tier one beside it."""
     ledger = serve.Ledger(Path(folder) / "ledger.json", 5.0, 10)
     with mock.patch.object(serve, "load_placement", return_value=dict(PLACED)):
         return serve.Races(
-            SMALL, FOUR, ledger, max_usd, None, set(), runs_dir=Path(folder) / "runs", tracks=list(tracks), **more
+            base, FOUR, ledger, max_usd, None, set(), runs_dir=Path(folder) / "runs", tracks=list(tracks), **more
         )
 
 
@@ -1851,3 +1851,74 @@ class ConditionsTests(unittest.TestCase):
             )
             self.assertNotEqual(wrong.returncode, 0)
             self.assertIn("SUITE=CAP_USD", wrong.stderr + wrong.stdout)
+
+
+LIBRARY_SMALL = str(Path(__file__).resolve().parent.parent / "suites" / "library_small.yaml")
+LIBRARY_MID = str(Path(__file__).resolve().parent.parent / "suites" / "library_mid.yaml")
+NEW_IN_LIBRARY = ("refund-reconciliation", "job-queue-recovery", "refund-queue-accounts")
+
+
+class LibraryTests(unittest.TestCase):
+    """The whole workflow library on a race runner (suites/library_small.yaml, library_mid.yaml): every test that
+    generates a fresh world for each attempt can be raced, under the same conditions as the calibration suites."""
+
+    def runner(self, folder):
+        return tiered(folder, tracks=((LIBRARY_MID, 1.0),), own_keys=True, base=LIBRARY_SMALL)
+
+    def test_the_library_suites_are_the_calibration_suites_plus_the_other_workflow_tests(self):
+        import yaml
+
+        from engine import packages
+
+        for library, calibration in ((LIBRARY_SMALL, SMALL), (LIBRARY_MID, MID)):
+            lib, cal = (yaml.safe_load(Path(p).read_text(encoding="utf-8")) for p in (library, calibration))
+            # the same conditions: their name (which placement uses), defaults and scoring, so a race from either
+            # is pooled with one from the other
+            for key in ("suite", "defaults", "success"):
+                self.assertEqual(lib[key], cal[key], key)
+            # the calibration suite's tests first, in the same versions, then the rest of the workflow library
+            self.assertEqual(lib["nodes"][: len(cal["nodes"])], cal["nodes"])
+            self.assertEqual([n["id"] for n in lib["nodes"]][len(cal["nodes"]) :], list(NEW_IN_LIBRARY))
+            # and nothing but generated tests: a fixed test never runs through a visitor's key
+            for node in lib["nodes"]:
+                manifest = packages.resolve(node["challenge"]).manifest
+                self.assertEqual(manifest.get("instances"), "generator", node["challenge"])
+
+    def test_every_library_test_is_offered_at_a_level_it_has(self):
+        with TemporaryDirectory() as tmp:
+            races = self.runner(tmp)
+            offered = {t["id"]: t for t in races.options()["tasks"]}
+            self.assertEqual(len(offered), 7)
+            self.assertEqual([t["id"] for t in races.options()["tracks"]], ["small-tier", "mid-tier"])
+            # made only for hard play: raced at its own easiest level, and asked for with no level, given that one
+            self.assertEqual(offered["refund-reconciliation"]["levels"], ["hard"])
+            ask = {"task": "refund-reconciliation", "a": MODELS[1], "b": MODELS[2]}
+            self.assertEqual(races.check(ask)["difficulty"], "hard")
+            with self.assertRaises(serve.Refused) as no:
+                races.check({**ask, "difficulty": "standard"})
+            self.assertIn("hard", no.exception.reason)
+            # the rest keep easy and standard, and standard is still what an unnamed level means
+            for task in ("refund-queue", "job-queue-recovery", "refund-queue-accounts"):
+                self.assertEqual(offered[task]["levels"], ["easy", "standard"], task)
+                self.assertEqual(races.check({**ask, "task": task})["difficulty"], "standard")
+
+    def test_live_levels(self):
+        self.assertEqual(serve.live_levels(["easy", "standard", "hard", "expert"]), ["easy", "standard"])
+        self.assertEqual(serve.live_levels(["standard", "expert"]), ["standard"])
+        self.assertEqual(serve.live_levels(["expert", "hard"]), ["hard"])
+        self.assertEqual(serve.live_levels([]), ["standard"])
+        self.assertEqual(serve.default_level(["hard"]), "hard")
+        self.assertEqual(serve.default_level(["easy", "standard"]), "standard")
+
+    def test_a_race_on_each_new_test_is_played_and_sealed_under_its_conditions(self):
+        with TemporaryDirectory() as tmp:
+            races = self.runner(tmp)
+            for task in NEW_IN_LIBRARY:
+                with mock.patch("builtins.print"):
+                    sealed, _ = races.run({"task": task, "a": MODELS[1], "b": MODELS[2]}, lambda event: None)
+                body = sealed["body"]
+                self.assertEqual(body["suite"]["order"], [task])
+                self.assertIn("library_mid.yaml", body["suite"]["path"])  # the pair needs the larger budget
+                self.assertEqual(body["settings"]["defaults"]["attempt_budget_usd"], 0.4)
+                level = "hard" if task == "refund-reconciliation" else "standard"
+                self.assertEqual(body["settings"]["defaults"]["difficulty"], level)
