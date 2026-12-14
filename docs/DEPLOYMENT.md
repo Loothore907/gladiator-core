@@ -128,6 +128,10 @@ uv run gladiator serve                                # this machine only, your 
     and its one race at a time; an IPv4 address counts as itself, also when written as IPv6
     (`::ffff:203.0.113.5`). Behind a host's proxy, name the header the proxy writes the visitor's address into
     (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is believed only if it is named.
+  - A race in which no model was ever answered (a key with no credit left, say: the provider turns away the
+    first call) is not filed, listed or announced, and its place in the hour all addresses share is given back.
+    Its viewer is told why in plain words. Its address and its key stay counted, so nobody can retry it
+    endlessly. A race in which either model was answered at least once is filed as any other.
   - Only tests that generate a fresh world for each attempt should be on offer to it: whether a visitor's key
     is enrolled in a provider's data-sharing programme cannot be known, and a fixed or holdout test must never
     run through such a key. The base suites the race runner uses hold generated tests only.
@@ -159,7 +163,12 @@ uv run gladiator serve                                # this machine only, your 
 - A connection that sends or takes nothing for 30 seconds is closed, so silent callers cannot fill the places
   the host allows at one time. A race does not depend on its viewer's connection.
 - A browser page on another address must be named with `--origin`. A hosted runner (one with invites) allows
-  only the pages it was started with.
+  only the pages it was started with, and its own pages at `--public-url` (the build page). Every POST must be
+  JSON (`Content-Type: application/json`, or it is refused 415), and one that names a page it may not come from
+  is refused 403, invites or not, both before the body is read. A browser sends a plain form or text POST from
+  any page without asking first, so without these another site could start races from its visitors' browsers;
+  a JSON one it sends only after the runner has said yes to that page. A program names no page and is served,
+  as long as it sends JSON.
 
 ### The build page (a test for your own flow)
 

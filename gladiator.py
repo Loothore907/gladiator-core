@@ -206,7 +206,7 @@ def cmd_serve(args):
             if name and key:
                 keys[name] = key
         spaces = hosted.Spaces(races, state, keys, public_url=args.public_url or "")
-    server = serve.serve(races, args.host, args.port, forks, spaces, page=args.page)
+    server = serve.serve(races, args.host, args.port, forks, spaces, page=args.page, public_url=args.public_url)
     who = f"{len(codes)} invite(s)" if codes else "no invites: this machine only, and pages served from it"
     limit = f"${total:.2f} in total" if total is not None else "the provider budgets"
     per = "".join(
