@@ -24,6 +24,10 @@
                   in place of a sign-in: the race is played with those keys and no other, and no key is ever
                   stored, logged or sent back.
 
+  Every POST is JSON (Content-Type application/json, or it is refused 415). One that names the page it came from
+  (Origin) is served only for a page this runner allows (--origin) or one of its own (--public-url): a browser
+  sends a plain form POST from any page without asking first, and a JSON one only after the runner has said yes.
+
 It also serves the page where a person builds a test of their own (GET /build), and the conversation behind it
 (docs/PRODUCT.md, section 4a; engine/session.py). Each request carries everything it needs, so the server keeps no
 conversation:
@@ -306,6 +310,7 @@ OWN_WAIT_S = 15 * 60  # how long one waits for a place before it is refused
 # alone; someone holding enough keys that providers accept still can.
 OWN_PER_KEY = 6
 HEARTBEAT_S = 10  # hosts cut a stream that stays silent; a comment line keeps it open
+JSON_TYPE = re.compile(r"application/json\s*(;.*)?", re.IGNORECASE)  # a parameter such as charset is fine
 MAX_BODY = 8192  # a description of 1,200 characters, in any alphabet, with the rest of the request
 REQUEST_TIMEOUT_S = 30  # a connection that sends or takes nothing for this long is closed
 PRICE_RETRY_S = 120  # how often a price that could not be read at start-up is asked for again
@@ -987,7 +992,7 @@ class Races:
                 raise full
             self.own_started.setdefault(who, []).append(now)
 
-    def count_own(self, now: float | None = None, keys: dict | None = None) -> None:
+    def count_own(self, now: float | None = None, keys: dict | None = None) -> float:
         """Count one race against the hour all addresses share, or refuse it. Called as the race starts: its keys
         accepted and its place in the lane taken, and never before. A request whose key is refused, whose viewer
         leaves the line, or whose wait runs out takes nothing from anyone else. Each of the race's `keys` is
@@ -1005,6 +1010,15 @@ class Races:
             self.own_accepted.append(now)
             for mark in marks:
                 self.own_by_key.setdefault(mark, []).append(now)
+        return now
+
+    def uncount_own(self, when: float) -> None:
+        """Give back a race's place in the hour all addresses share (counted at `when` by `count_own`): the race
+        never played, so it took nothing from anyone. Its address and its keys stay counted, so one visitor or
+        one key still cannot try again and again."""
+        with self.own_lock:
+            if when in self.own_accepted:
+                self.own_accepted.remove(when)
 
     def own_lane(self) -> dict:
         with self.own_turn:
@@ -1310,7 +1324,7 @@ class Races:
                 self.wait_own_turn(ticket, on_event, gone)
                 suite = self.suite_for(ask)
                 sides = {"A": providers.parse(ask["a"])[0], "B": providers.parse(ask["b"])[0]}
-                self.count_own(keys=keys)  # only now, as it starts, is it counted: the shared hour, its keys
+                counted = self.count_own(keys=keys)  # only now, as it starts, is it counted: the shared hour, its keys
             except BaseException:
                 release()
                 raise
@@ -1369,6 +1383,12 @@ class Races:
             )
             if keys:
                 body, operator = without_keys(body, keys), without_keys(operator, keys)
+                if not played(body):
+                    # No model was ever answered (a key with no credit, say): this race is evidence of nothing,
+                    # and anyone with free keys could fill the public record and the shared hour with such races.
+                    # So it is not filed, listed or announced, and its place in the shared hour is given back.
+                    self.uncount_own(counted)
+                    raise Refused(422, never_played(body))
                 body["own_keys"] = True  # paid for by whoever started it, not from this server's budgets
             if stopped:
                 body["early_stop"] = dict(stopped)
@@ -1407,6 +1427,31 @@ class Races:
             if not keys:
                 self.ledger.settle(cap, spent, tuple(sides.values()), spent_by)
             release()
+
+
+def played(body: dict) -> bool:
+    """Whether any model in the race was answered at least once: one call, on either side, in any attempt."""
+    return any(
+        int(result.get("calls") or 0) > 0
+        for side in (body.get("contestants") or {}).values()
+        for result in side.get("results") or []
+    )
+
+
+def never_played(body: dict) -> str:
+    """What the viewer of a race that never played is told: why, in plain words, and that nothing was kept."""
+    reasons = [
+        str(result.get("error"))
+        for side in (body.get("contestants") or {}).values()
+        for result in side.get("results") or []
+        if result.get("error")
+    ]
+    said = f" What the provider said: {first_sentence(reasons[0])}" if reasons else ""
+    return (
+        "This race did not play: neither model was ever answered, which usually means a provider turned the key "
+        "away (a key with no credit left, for example). It was not added to the public record, and it does not "
+        f"count against the races this runner takes an hour from all visitors.{said}"
+    )
 
 
 def without_keys(value, keys: dict | None):
@@ -1726,10 +1771,20 @@ def front_page(page: str | None = None) -> bytes:
     return (PAGES / "front.html").read_text(encoding="utf-8").replace("<!-- where -->", where).encode("utf-8")
 
 
-def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str | None = None):
+def origin_of(url: str | None) -> str | None:
+    """The origin a browser names for a page at `url` (scheme, host and any port), or None for no address."""
+    match = re.match(r"(https?://[^/?#]+)", (url or "").strip())
+    return match.group(1).lower() if match else None
+
+
+def handler_for(
+    races: Races, forks: Forks | None = None, spaces=None, page: str | None = None, public_url: str | None = None
+):
     """`spaces`: the assistant connection (engine/hosted.py `Spaces`), which answers /mcp, /api and
     /space/download itself. None: this runner does not offer it. `page`: the page that races here (--page),
-    which the runner's own address points a person to."""
+    which the runner's own address points a person to. `public_url`: the address this runner is reached at
+    (--public-url); its own pages (the build page) may post here from it."""
+    own_origin = origin_of(public_url)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -1847,13 +1902,20 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
             if path not in ("/race", "/signin") and not (forks and path in FORK_POSTS):
                 self.close_connection = True  # its body is not read: it must not be taken for the next request
                 return self._json(404, {"error": "Not found."})
-            # With no invites nothing but the address stands between a caller and this machine's keys, and a
-            # browser will send a plain POST from any page at all without asking first. So a request that names
-            # the page it came from is served only for a page this runner allows. A program names none.
+            # A browser sends a plain POST from any page at all without asking first, and the visitor's own
+            # address goes with it: so any page could start races here, own-key races included, counted against
+            # each of its visitors. A request that names the page it came from is served only for a page this
+            # runner allows (--origin), or one of its own pages (--public-url), invites or not. A program names
+            # no page and is served. Both are refused before the body is read, so before any key is.
             origin = self.headers.get("Origin")
-            if races.codes is None and origin and not races.allows(origin):
+            if origin is not None and not (races.allows(origin) or (own_origin and origin.lower() == own_origin)):
                 self.close_connection = True  # its body is not read: it must not be taken for the next request
                 return self._json(403, {"error": "This page may not start anything on this runner."})
+            # Only JSON. A browser sends JSON from another page only after asking the runner, and the runner says
+            # yes only to the pages it allows (`_cors`); a form or text/plain body it sends without asking.
+            if not JSON_TYPE.fullmatch((self.headers.get("Content-Type") or "").strip()):
+                self.close_connection = True  # its body is not read: it must not be taken for the next request
+                return self._json(415, {"error": "Send JSON, with the header Content-Type: application/json."})
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 if not 0 < length <= MAX_BODY:
@@ -1950,7 +2012,7 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                                 listening = False
                         if not listening:
                             gone.set()
-            if "refused" in result:  # refused after its stream opened: it waited in line, and nothing was spent
+            if "refused" in result:  # refused after its stream opened: it waited in line, or it never played
                 send("failed", {"error": result["refused"].reason})
             elif "error" in result:
                 send("failed", {"error": result["error"]})
@@ -1965,7 +2027,13 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
 
 
 def serve(
-    races: Races, host: str, port: int, forks: Forks | None = None, spaces=None, page: str | None = None
+    races: Races,
+    host: str,
+    port: int,
+    forks: Forks | None = None,
+    spaces=None,
+    page: str | None = None,
+    public_url: str | None = None,
 ) -> ThreadingHTTPServer:
     if races.codes is None and host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("Refusing to listen beyond this machine without access codes (set GLADIATOR_RACE_CODES).")
@@ -1973,4 +2041,8 @@ def serve(
         raise SystemExit(
             f"--page takes the web address of the page that races here, e.g. https://example.org/ (got {page!r})"
         )
-    return ThreadingHTTPServer((host, port), handler_for(races, forks, spaces, page))
+    if public_url and not PAGE_ADDRESS.fullmatch(public_url):
+        raise SystemExit(
+            f"--public-url takes this runner's web address, e.g. https://race.example.org (got {public_url!r})"
+        )
+    return ThreadingHTTPServer((host, port), handler_for(races, forks, spaces, page, public_url))
