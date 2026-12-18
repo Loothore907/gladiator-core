@@ -1,0 +1,48 @@
+# Dependabot: proposes dependency updates as pull requests. Nothing merges by itself: each PR goes through CI and
+# the usual review like any other change.
+#
+# Routine version updates wait 7 days after a release (cooldown), so a bad or hijacked release has time to be
+# caught upstream before it is proposed here. Security updates are not version updates: GitHub opens them as soon
+# as an advisory is published, without the cooldown (they need Dependabot alerts and security updates switched on
+# in the repository's settings).
+version: 2
+updates:
+  # Python packages, exactly as locked in uv.lock.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "thursday"
+    cooldown:
+      default-days: 7
+    groups:
+      python-packages:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # The actions the workflows use, pinned to full commit ids (a tag can be moved; a commit id cannot).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "thursday"
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Dockerfile's base images, pinned by digest.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "thursday"
+    cooldown:
+      default-days: 7
+    ignore:
+      # Stay on Python 3.12 (requires-python and the tests are written for it); only new builds of 3.12-slim
+      # (new digests, which carry Debian and OpenSSL fixes) are proposed. Moving Python up is a decision, not a
+      # routine update.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
