@@ -531,6 +531,163 @@ class PlainFailureTests(unittest.TestCase):
             self.assertNotIn(leak, text)
 
 
+ORG_SAID = (
+    "Rate limit reached for gpt-test in organization org-Visitor0rgId42 on tokens per min (TPM): Limit 30000. "
+    "Visit https://platform.openai.com/account/rate-limits to learn more."
+)
+ORG_LEAKS = ("org-Visitor0rgId42", "organization", "platform.openai.com", "30000", "tokens per min")
+
+
+class ProviderWordsNeverRecordedTests(unittest.TestCase):
+    """Security review M1 (open Ledger design): a failed call in a visitor's own-key race is filed in the public
+    record, and a provider's message can name the account behind the key (an OpenAI organisation id). A record,
+    the stream and the log say only which provider, what kind of failure and which HTTP status, whatever text the
+    error carries and wherever it was raised."""
+
+    def assertNoLeak(self, text, where=""):
+        for leak in ORG_LEAKS:
+            self.assertNotIn(leak, text, where)
+
+    def test_said_about_uses_the_three_facts_and_never_the_message(self):
+        from providers.base import CallFailed, FatalProviderError, ProviderError, said_about
+
+        # raised the old way, with nothing but the provider's message: named by its class alone
+        self.assertEqual(said_about(ProviderError(ORG_SAID), "openai"), "openai failed the call (ProviderError).")
+        self.assertEqual(
+            said_about(FatalProviderError(ORG_SAID), "openai"), "openai failed the call (FatalProviderError)."
+        )
+        # an error that is no provider failure at all, and a provider name that is not one of ours
+        self.assertEqual(said_about(ValueError(ORG_SAID), "openai"), "openai failed the call (ValueError).")
+        self.assertEqual(said_about(ProviderError(ORG_SAID), ORG_SAID), "the provider failed the call (ProviderError).")
+        # the facts themselves are checked to be only facts: a sentence in any of them is dropped
+        poisoned = ProviderError(ORG_SAID, provider="openai", kind=ORG_SAID, status=ORG_SAID, why=ORG_SAID)
+        self.assertEqual(said_about(poisoned), "openai did not answer.")
+        self.assertEqual(said_about(CallFailed(provider=ORG_SAID, status=999)), "the provider did not answer.")
+        for text in (said_about(poisoned), str(ProviderError.of("openai", status=429))):
+            self.assertNoLeak(text)
+
+    def sdk_errors(self):
+        """For each provider here: (provider, the SDK client stub to fail, auth failure, rate limit), each carrying
+        an organisation id in the provider's own words."""
+        import anthropic
+        import httpx2
+        import openai
+        from google.genai import errors
+
+        def http(module, cls, status):
+            req = httpx2.Request("POST", "https://api.example.test/v1")
+            body = {"error": {"message": ORG_SAID, "code": "x"}}
+            return getattr(module, cls)(ORG_SAID, response=httpx2.Response(status, request=req), body=body)
+
+        def google(status):
+            return errors.ClientError(status, {"error": {"code": status, "message": ORG_SAID, "status": "X"}})
+
+        return [
+            ("anthropic", http(anthropic, "AuthenticationError", 401), http(anthropic, "RateLimitError", 429)),
+            ("openai", http(openai, "AuthenticationError", 401), http(openai, "RateLimitError", 429)),
+            ("openrouter", http(openai, "AuthenticationError", 401), http(openai, "RateLimitError", 429)),
+            ("google", google(401), google(429)),
+        ]
+
+    def provider(self, name, error):
+        """That provider, with a client whose every call raises `error`."""
+        fake = mock.MagicMock()
+        for call in (
+            fake.with_options.return_value.messages.create,
+            fake.with_options.return_value.responses.create,
+            fake.with_options.return_value.chat.completions.create,
+            fake.models.generate_content,
+        ):
+            call.side_effect = error
+        env = {"ANTHROPIC_API_KEY": "t", "OPENAI_API_KEY": "t", "OPENROUTER_API_KEY": "t", "GEMINI_API_KEY": "t"}
+        with mock.patch.dict("os.environ", env):
+            if name == "anthropic":
+                from providers.anthropic_api import AnthropicProvider as P
+            elif name == "openai":
+                from providers.openai_api import OpenAIProvider as P
+            elif name == "openrouter":
+                from providers.openrouter_api import OpenRouterProvider as P
+            else:
+                from providers.google_api import GoogleProvider as P
+            p = P("some-model")
+        p.client = fake
+        return p
+
+    def test_no_provider_puts_its_own_words_into_the_failure(self):
+        from providers.base import FatalProviderError, ProviderError, said_about
+
+        for name, auth, rate in self.sdk_errors():
+            for error, raised, status in ((auth, FatalProviderError, 401), (rate, ProviderError, 429)):
+                with self.subTest(provider=name, status=status):
+                    with self.assertRaises(raised) as caught:
+                        self.provider(name, error).open_chat("s", "start", Settings()).ask()
+                    failure = caught.exception
+                    self.assertEqual((failure.provider, failure.status), (name, status))
+                    self.assertEqual(failure.kind, type(error).__name__)
+                    for text in (str(failure), said_about(failure)):
+                        self.assertNoLeak(text, name)
+                        self.assertIn(f"HTTP {status}", text)
+
+    def test_a_race_files_none_of_what_a_provider_said_however_its_failure_was_raised(self):
+        from providers.base import FatalProviderError, ProviderError
+        from providers.scripted import ScriptedChat, ScriptedProvider
+
+        real_open, real_ask = ScriptedProvider.open_chat, ScriptedChat.ask
+
+        def open_chat(provider, *args, **kwargs):
+            if provider.model == "silent":  # stopped before its first call: the whole side is not run
+                raise FatalProviderError(ORG_SAID)
+            return real_open(provider, *args, **kwargs)
+
+        def ask(chat):
+            if chat.mode == "golden":  # one call fails part way: that attempt ends as a provider error
+                raise ProviderError(f"openai HTTP 429: {ORG_SAID}")
+            return real_ask(chat)
+
+        events = []
+        with (
+            mock.patch.object(ScriptedProvider, "open_chat", open_chat),
+            mock.patch.object(ScriptedChat, "ask", ask),
+            mock.patch("builtins.print") as printed,
+        ):
+            body, operator = runner.run_match(
+                suites.load(SIX), "scripted:golden", "scripted:silent", 1.0, on_event=events.append
+            )
+        logged = " ".join(str(part) for call in printed.call_args_list for part in call.args)
+        for where, text in (
+            ("record", json.dumps(body)),
+            ("operator", json.dumps(operator)),
+            ("stream", json.dumps(events, default=str)),
+            ("log", logged),
+        ):
+            self.assertNoLeak(text, where)
+        golden = body["contestants"]["A"]["results"]
+        self.assertTrue(golden and all(r["termination"] == "provider_error" for r in golden))
+        self.assertEqual({r["error"] for r in golden}, {"scripted failed the call (ProviderError)."})
+        silent = body["contestants"]["B"]["results"]
+        self.assertTrue(silent and all(r["termination"] == "not_run" for r in silent))
+        self.assertEqual({r["error"] for r in silent}, {"scripted failed the call (FatalProviderError)."})
+
+    def test_an_sdk_failure_in_a_race_is_filed_as_provider_kind_and_status(self):
+        import httpx2
+        import openai
+
+        from providers.base import ProviderError
+        from providers.scripted import ScriptedChat
+
+        req = httpx2.Request("POST", "https://api.openai.com/v1/responses")
+        said = openai.RateLimitError(ORG_SAID, response=httpx2.Response(429, request=req), body=None)
+
+        def ask(chat):
+            raise ProviderError.of("openai", said)
+
+        with mock.patch.object(ScriptedChat, "ask", ask):
+            body, _ = quiet(runner.run_match, suites.load(SIX), "scripted:golden", "scripted:invalid", 1.0)
+        errors = {r["error"] for side in body["contestants"].values() for r in side["results"]}
+        self.assertEqual(errors, {"openai rate limited the request (RateLimitError, HTTP 429)."})
+        self.assertNoLeak(json.dumps(body))
+
+
 class CacheBillingTests(unittest.TestCase):
     """Prompt caching: reads are cheap, writes can cost more than input, and the cap's hold covers the worst case."""
 

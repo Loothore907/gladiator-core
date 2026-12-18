@@ -145,14 +145,28 @@ def plain_failure(provider: str, error: Exception | None = None, status: int | N
     """
     if status is None and error is not None:
         status = getattr(error, "status_code", None) or getattr(error, "code", None)
-    status = status if isinstance(status, int) else None
-    kind = f"{type(error).__name__}, " if error is not None else ""
-    said = f"({kind}HTTP {status})" if status else f"({type(error).__name__})" if error is not None else ""
-    if status in (401, 403):
+    return failure_text(provider, type(error).__name__ if error is not None else None, status)
+
+
+def failure_text(provider: str, kind: str | None, status: int | None, why: str | None = None) -> str:
+    """The plain words for a failed call, made from three things only: the provider's name, the kind of failure
+    (an exception class name) and the HTTP status. Each is checked to be only that (a name from PROVIDER_NAMES, an
+    identifier, a number in the HTTP range), so no text a provider chose can reach the result through them."""
+    provider = provider if provider in PROVIDER_NAMES else "the provider"
+    kind = kind if isinstance(kind, str) and _KIND.fullmatch(kind) else None
+    status = status if isinstance(status, int) and not isinstance(status, bool) and 100 <= status <= 599 else None
+    said = (
+        f"({kind}, HTTP {status})" if kind and status else f"(HTTP {status})" if status else f"({kind})" if kind else ""
+    )
+    if why in WHYS:
+        why = WHYS[why]
+    elif kind == OUT_OF_CREDIT:
+        return f"{provider}: out of credit{f' (HTTP {status})' if status else ''}."
+    elif status in (401, 403):
         why = "did not accept the key"
     elif status == 404:
         why = "does not offer this model"
-    elif status == 408 or "Timeout" in type(error).__name__:
+    elif status == 408 or (kind and "Timeout" in kind):
         why = "timed out"
     elif status == 429:
         why = "rate limited the request"
@@ -160,19 +174,79 @@ def plain_failure(provider: str, error: Exception | None = None, status: int | N
         why = "was unavailable"
     elif status:
         why = "refused the request"
-    elif error is not None and "Connection" in type(error).__name__:
+    elif kind and "Connection" in kind:
         why = "could not be reached"
     else:
         why = "did not answer"
     return f"{provider} {why} {said}".strip() + "."
 
 
+# Every name a provider may be called by in a failure's words (`Provider.name` of each provider here).
+PROVIDER_NAMES = frozenset({"anthropic", "openai", "google", "openrouter", "scripted"})
+# What a failure's kind may be: a class name, nothing more (no spaces, no punctuation that could carry a sentence).
+_KIND = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+# The kind given to a key whose account has run out of credit (see out_of_credit).
+OUT_OF_CREDIT = "out_of_credit"
+# The few failures that are not the provider refusing a call, each in words written here.
+WHYS = {
+    "call_failed": "failed the call",
+    "no_answer": "returned no answer",
+    "no_pending_call": "was asked to answer a tool call it never made",
+    "outage": "was unavailable",
+    "no_script": "has no scripted answer for this case",
+    "unknown_mode": "is not a scripted mode",
+}
+
+
 def out_of_credit_failure(provider: str, status: int | None) -> str:
     """The plain text for an account that has run out of credit (see out_of_credit), without the provider's words."""
-    return f"{provider}: out of credit{f' (HTTP {status})' if isinstance(status, int) else ''}."
+    return failure_text(provider, OUT_OF_CREDIT, status)
 
 
-class FatalProviderError(RuntimeError):
+class CallFailed(RuntimeError):
+    """A failed call to a model, as three facts: which provider, what kind of failure, which HTTP status (and, for
+    the few failures that are not a refusal, which of WHYS). A record, a stream and a log say only what
+    `failure_text` makes from those facts (`said_about`), never the exception's own text.
+
+    Make one with `of` (from the SDK's exception) or `out_of_credit`; `ProviderError("...")` with only a message
+    still works, and is then recorded by its class name alone."""
+
+    def __init__(
+        self,
+        text: str = "",
+        *,
+        provider: str | None = None,
+        kind: str | None = None,
+        status: int | None = None,
+        why: str | None = None,
+    ):
+        self.provider, self.kind, self.status, self.why = provider, kind, status, why
+        super().__init__(text or (failure_text(provider, kind, status, why) if provider else ""))
+
+    @classmethod
+    def of(cls, provider: str, error: Exception | None = None, status: int | None = None, why: str | None = None):
+        """The failure of one call, from the SDK's exception: its class name and HTTP status, never its message."""
+        if status is None and error is not None:
+            status = getattr(error, "status_code", None) or getattr(error, "code", None)
+        status = status if isinstance(status, int) and not isinstance(status, bool) else None
+        return cls(provider=provider, kind=type(error).__name__ if error is not None else None, status=status, why=why)
+
+    @classmethod
+    def out_of_credit(cls, provider: str, status: int | None):
+        return cls(provider=provider, kind=OUT_OF_CREDIT, status=status if isinstance(status, int) else None)
+
+
+def said_about(error: BaseException, provider: str | None = None) -> str:
+    """What a record, the stream and the log say about a failed call: made only from the provider's name, the
+    kind of failure and its HTTP status. The exception's own text is never used, whoever raised it and whatever
+    it holds (a provider's message can name the account behind a key: an organisation id, quota, billing links).
+    A failure raised without those facts is named by its class alone."""
+    if isinstance(error, CallFailed) and error.provider:
+        return failure_text(error.provider, error.kind, error.status, error.why)
+    return failure_text(provider or "", type(error).__name__, None, "call_failed")
+
+
+class FatalProviderError(CallFailed):
     """Problems that will not fix themselves (bad key, unknown model). Stops that contestant."""
 
 
@@ -182,7 +256,7 @@ class PriceUnavailable(ValueError):
     no tool calling), this can pass: a server that stays up may ask again instead of refusing to start."""
 
 
-class ProviderError(RuntimeError):
+class ProviderError(CallFailed):
     """A single failed call. Ends the current case for that contestant."""
 
 
