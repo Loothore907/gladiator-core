@@ -22,6 +22,9 @@ OWN = (
     "https://results.gladiatorbench.com/",
     "https://app.gladiatorbench.com/plans",
     "https://app.gladiatorbench.com/signin",
+    "https://app.gladiatorbench.com/terms",
+    "https://app.gladiatorbench.com/privacy",
+    "mailto:hello@gladiatorbench.com",
     "https://github.com/Loothore907/gladiator-core",
     "https://github.com/Loothore907/gladiator-ledger",
 )
@@ -75,6 +78,12 @@ def read(name: str) -> Read:
     return page
 
 
+def read_footer(html: str) -> list[str]:
+    page = Read()
+    page.feed("<footer" + html)
+    return page.links
+
+
 class HomePageTests(unittest.TestCase):
     def test_there_is_a_home_page_and_a_not_found_page(self):
         self.assertEqual(sorted(p.name for p in SITE.glob("*.html")), ["404.html", "index.html"])
@@ -102,6 +111,14 @@ class HomePageTests(unittest.TestCase):
         links = read("index.html").links
         self.assertIn("https://ledger.gladiatorbench.com/", links)
         self.assertIn("https://github.com/Loothore907/gladiator-core", links)
+
+    def test_the_footer_links_the_terms_the_privacy_policy_and_a_contact_address(self):
+        # A payment provider looks for these on the main site before paid plans go live.
+        foot = (SITE / "index.html").read_text(encoding="utf-8").split("<footer", 1)[1]
+        links = read_footer(foot)
+        self.assertIn("https://app.gladiatorbench.com/terms", links)
+        self.assertIn("https://app.gladiatorbench.com/privacy", links)
+        self.assertIn("mailto:hello@gladiatorbench.com", links)
 
     def test_nothing_is_run_and_nothing_is_loaded_from_anywhere_else(self):
         for name in ("index.html", "404.html"):
