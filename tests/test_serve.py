@@ -1093,11 +1093,16 @@ class VisitorKeyTests(unittest.TestCase):
         untouched = f"content_sha256 c6373a0385f6f00aa9{self.KEY[-4:]} order ORD-{self.KEY[-4:]}"
         self.assertEqual(hide_key(untouched, self.KEY), untouched)  # a hash that ends the same way is not a key
 
-    def test_what_a_provider_says_in_the_middle_of_a_race_reaches_no_record_stream_or_log_with_the_key_in_it(self):
+    def test_what_a_provider_says_in_the_middle_of_a_race_reaches_no_record_stream_or_log(self):
+        # Security review M1 (open Ledger design): a provider's message can name the visitor's account (an OpenAI
+        # organisation id) as well as repeat part of the key. Only the provider, the kind and the status are kept.
         from providers.base import FatalProviderError
         from providers.scripted import ScriptedProvider
 
-        echoed = f"openai AuthenticationError: Incorrect API key provided: {self.KEY[:8]}******{self.KEY[-4:]}."
+        echoed = (
+            f"openai AuthenticationError: Incorrect API key provided: {self.KEY[:8]}******{self.KEY[-4:]} "
+            "for organization org-Visitor0rgId42."
+        )
 
         real = ScriptedProvider.open_chat
         refusing = {"silent"}  # one side refused, so the race still played and is filed (a race neither side
@@ -1117,9 +1122,9 @@ class VisitorKeyTests(unittest.TestCase):
         self.assertIn("not_run", sent)
         self.assertIn("event: failed", told)
         for where, text in (("stream", sent), ("files", filed), ("log", said), ("told", told)):
-            self.assertIn("(part of the key)", text, where)
-            self.assertNotIn(self.KEY[:8], text, where)
-            self.assertNotIn(f"*{self.KEY[-4:]}", text, where)
+            self.assertIn("scripted failed the call (FatalProviderError).", text, where)
+            for leak in ("org-Visitor0rgId42", "Incorrect API key", self.KEY[:8], f"*{self.KEY[-4:]}"):
+                self.assertNotIn(leak, text, where)
 
     def test_a_record_that_still_names_a_key_is_never_filed(self):
         real = serve.runner.run_match
@@ -2082,14 +2087,14 @@ class NeverPlayedTests(unittest.TestCase):
 
     def broke(self, models):
         """The scripted provider, but every chat for these models fails before its first answer: out of credit."""
-        from providers.base import FatalProviderError, out_of_credit_failure
+        from providers.base import FatalProviderError
         from providers.scripted import ScriptedProvider
 
         real = ScriptedProvider.open_chat
 
         def open_chat(provider, *args, **kwargs):
             if provider.model in models:
-                raise FatalProviderError(out_of_credit_failure("scripted", 402))
+                raise FatalProviderError.out_of_credit("scripted", 402)  # as the real providers raise it
             return real(provider, *args, **kwargs)
 
         return mock.patch.object(ScriptedProvider, "open_chat", open_chat)

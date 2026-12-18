@@ -27,7 +27,7 @@ import modules
 import providers
 from engine.budget import Budget, BudgetExhausted, call_cost, next_input_tokens, price_for
 from engine.suite import node as get_node
-from providers.base import FatalProviderError, ProviderError, Settings
+from providers.base import FatalProviderError, ProviderError, Settings, said_about
 
 # Run-record schema version (docs/RUN_RECORD.md). 2: record_version, engine_commit, per-attempt first_pass and
 # model_errors. Records without record_version are version 1; engine.record.load() upgrades them when read.
@@ -118,6 +118,14 @@ def attempt_limits(suite: dict, node: dict, overrides: dict) -> dict:
     }
 
 
+def failed(provider, error: BaseException) -> str:
+    """What a record, the stream and the log say about a failed call to a model: the provider's name, the kind of
+    failure and its HTTP status, and nothing the provider wrote. A visitor's own-key race is filed in the public
+    record, and a provider's message can name the account behind the key. The key is taken out as well, though
+    none of those three can hold it."""
+    return provider.hide(said_about(error, getattr(provider, "name", None)))
+
+
 def run_node(
     provider,
     price,
@@ -142,7 +150,7 @@ def run_node(
     try:
         chat = provider.open_chat(system, canonical({"type": "start", "case": packet}), settings, module.tools())
     except ProviderError as e:
-        chat, termination, error = None, "provider_error", provider.hide(e)
+        chat, termination, error = None, "provider_error", failed(provider, e)
     for turn in range(module.max_actions if chat else 0):
         if time.monotonic() - started > limits.get("attempt_time_limit_s", NODE_TIME_LIMIT_S):
             termination = "time_limit"
@@ -162,7 +170,7 @@ def run_node(
             raise
         except ProviderError as e:
             budget.release(held)
-            termination, error = "provider_error", provider.hide(e)
+            termination, error = "provider_error", failed(provider, e)
             break
         call_s = time.monotonic() - t0
         u = last_usage = reply.usage
@@ -364,9 +372,10 @@ def run_contestant(
                 emit,
             )
         except FatalProviderError as e:
-            # A provider that refuses a key often repeats part of it. What it said goes into the stream, the log
-            # and the sealed record, so the key is taken out first (the same below, traceback included).
-            why = provider.hide(e)
+            # What the provider said can name the account behind the key (an OpenAI organisation id, say) or
+            # repeat part of the key. The stream, the log and the sealed record get only the provider, the kind of
+            # failure and its status (`failed`); the traceback below is the log's alone, with the key taken out.
+            why = failed(provider, e)
             emit("attempt_end", passed=False, termination="not_run", error=why)
             state["dead"] = why
             say(f"  [{side}] {contestant}: stopping - {why}")
@@ -412,7 +421,6 @@ def run_contestant(
             results.append(public)
             if op is not None:
                 operator.append(op)
-    return results, operator
     return results, operator
 
 

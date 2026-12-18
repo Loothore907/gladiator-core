@@ -19,8 +19,6 @@ from providers.base import (
     Usage,
     interpret_call,
     out_of_credit,
-    out_of_credit_failure,
-    plain_failure,
 )
 
 
@@ -93,13 +91,13 @@ class OpenAIChat(Chat):
                 **self.p.request_params(self.settings, self.tools),
             )
         except (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError) as e:
-            raise FatalProviderError(plain_failure("openai", e)) from None
+            raise FatalProviderError.of("openai", e) from None
         except openai.APIStatusError as e:
             if out_of_credit(e.status_code, getattr(e, "code", None), e.message):
-                raise FatalProviderError(out_of_credit_failure("openai", e.status_code)) from None
-            raise ProviderError(plain_failure("openai", e)) from None
+                raise FatalProviderError.out_of_credit("openai", e.status_code) from None
+            raise ProviderError.of("openai", e) from None
         except openai.APIConnectionError as e:
-            raise ProviderError(plain_failure("openai", e)) from None
+            raise ProviderError.of("openai", e) from None
 
         output = [item.to_dict(exclude_none=True) for item in resp.output]
         self.items.extend(output)
@@ -134,7 +132,7 @@ class OpenAIChat(Chat):
 
     def answer_tool(self, observation_text):
         if not self.pending_call_ids:
-            raise ProviderError("no pending tool call to answer")
+            raise ProviderError(provider="openai", why="no_pending_call")
         first, *rest = self.pending_call_ids
         self.items.append({"type": "function_call_output", "call_id": first, "output": observation_text})
         for cid in rest:

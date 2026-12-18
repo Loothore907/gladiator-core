@@ -16,7 +16,6 @@ from providers.base import (
     Settings,
     Usage,
     interpret_call,
-    plain_failure,
 )
 
 
@@ -127,10 +126,10 @@ class GoogleChat(Chat):
             )
         except errors.ClientError as e:
             if e.code in (401, 403, 404):
-                raise FatalProviderError(plain_failure("google", e)) from None
-            raise ProviderError(plain_failure("google", e)) from None
+                raise FatalProviderError.of("google", e) from None
+            raise ProviderError.of("google", e) from None
         except errors.APIError as e:
-            raise ProviderError(plain_failure("google", e)) from None
+            raise ProviderError.of("google", e) from None
 
         cand = resp.candidates[0] if resp.candidates else None
         parts = (cand.content.parts or []) if cand and cand.content else []
@@ -156,7 +155,7 @@ class GoogleChat(Chat):
 
     def answer_tool(self, observation_text):
         if not self.pending_calls:
-            raise ProviderError("no pending tool call to answer")
+            raise ProviderError(provider="google", why="no_pending_call")
         first, *rest = self.pending_calls
         parts = [types.Part.from_function_response(name=first.name, response={"result": observation_text})]
         ignored = {"error": "Ignored: only one action per turn."}

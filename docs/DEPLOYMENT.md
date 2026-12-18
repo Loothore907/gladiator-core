@@ -105,9 +105,13 @@ uv run gladiator serve                                # this machine only, your 
     the race there: nothing is run, spent or filed, and the visitor is told which of the two it was.
   - A key lives in memory for that one race. It is not in the spending ledger, the sealed record, its private
     half, the stream, the log or any listing. A provider that refuses a key often repeats part of it, starred
-    out: what a provider says is cleaned of the key, whole or in part, before it is kept anywhere, and why a
-    key failed its check is said from the kind of failure and its HTTP status alone. As a last stop, a record
-    that still names a key is not filed. `tests/test_serve.py` (`VisitorKeyTests`) holds all of it.
+    out, and its message can also name the account behind the key (an OpenAI organisation id, quota, billing
+    links). So what a provider says is never kept: a failed call is described in the record, the stream and
+    the log by three facts only, the provider, the kind of failure and its HTTP status ("openai rate limited
+    the request (RateLimitError, HTTP 429)."), whatever text the error carries (`providers/base.py`,
+    `said_about`), and why a key failed its check is said the same way. As a last stop, a record that still
+    names a key is not filed. `tests/test_serve.py` (`VisitorKeyTests`) and `tests/test_engine.py`
+    (`ProviderWordsNeverRecordedTests`) hold all of it.
   - None of this server's budgets is held or settled, and no sign-in is counted. The cap per race still stops
     the race, and the record says who paid (`own_keys: true`), so the operator's own spend can still be added
     up from the records.

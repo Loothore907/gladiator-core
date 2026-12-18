@@ -55,16 +55,20 @@ class ScriptedChat(Chat):
             packet = json.loads(first_message).get("case")
             self.script = _golden_by_packet().get(json.dumps(packet, sort_keys=True))
             if self.script is None:
-                raise ProviderError("scripted:golden has no answers for this case")
+                raise ProviderError(provider="scripted", why="no_script")
         elif mode not in ("invalid", "silent", "outage"):
-            raise ProviderError(f"unknown scripted mode '{mode}' (use golden, invalid, silent or outage)")
+            raise ProviderError(
+                f"unknown scripted mode '{mode}' (use golden, invalid, silent or outage)",
+                provider="scripted",
+                why="unknown_mode",
+            )
 
     def approx_input_chars(self):
         return len(self.first)
 
     def _reply(self):
         if self.mode == "outage":
-            raise ProviderError("scripted HTTP 503: simulated provider outage")
+            raise ProviderError.of("scripted", status=503, why="outage")
         usage = Usage(input_tokens=1000, output_tokens=50)
         if self.mode == "silent":
             return Reply(None, "I will not call the tool.", "end_turn", usage)
