@@ -428,6 +428,7 @@ def run_match(
     parallel: int = 1,
     after_attempt=None,
     keys: dict | None = None,
+    salt: int | None = None,
 ):
     """on_event: optional callback given one dict per event while the match runs (match_start, attempt_start,
     step, attempt_end, match_end), for a live view. It sees only public facts and cannot affect the match.
@@ -439,7 +440,11 @@ def run_match(
 
     side_overrides: optional per-contestant settings, e.g. {"A": {"effort": "high"}, "B": {"effort": "medium"}}.
     Default is identical settings for both (a fair head-to-head). Unequal settings are allowed for calibration
-    or "each at its recommended setting" comparisons, and are always flagged in the record and report."""
+    or "each at its recommended setting" comparisons, and are always flagged in the record and report.
+
+    salt: the instance salt, for a check that must replay one known set of worlds (for example the same
+    queues another harness played). Default None draws a fresh one for every match, as every race does; the
+    record keeps the salt either way (settings.instance_salt)."""
     overrides = overrides or {}
     side_overrides = {"A": {}, "B": {}, **(side_overrides or {})}
     per_side = {s: {**overrides, **side_overrides[s]} for s in ("A", "B")}
@@ -464,7 +469,11 @@ def run_match(
             ) from None
 
     budgets = {"A": Budget(max_usd / 2), "B": Budget(max_usd / 2)}
-    salt = random.SystemRandom().randrange(2**32)  # one per match: both contestants get identical instances
+    if salt is None:
+        salt = random.SystemRandom().randrange(2**32)  # one per match: both contestants get identical instances
+    elif not 0 <= int(salt) < 2**32:
+        raise ValueError("salt must be a whole number from 0 to 4294967295")
+    salt = int(salt)
     started = time.time()
     announce = emitter(on_event)
     announce(

@@ -71,6 +71,20 @@ def event_writer(target: str | None):
     return write, (lambda: None) if target == "-" else out.close
 
 
+def parallel_tools_extra(suite: dict, contestant: str) -> dict:
+    """For a test only (--a-parallel-tools / --b-parallel-tools): the request setting that lets an Anthropic
+    model ask for several tool calls in one reply, which the Anthropic route otherwise blocks at the API. The
+    engine still plays only the first call of a reply and answers the rest "Ignored: only one action per turn.",
+    as on every route. Unequal settings are flagged in the record and the report."""
+    import providers
+
+    if providers.parse(contestant)[0] != "anthropic":
+        raise SystemExit(f"Not started: --*-parallel-tools is for anthropic: contestants only (got {contestant})")
+    if suite["defaults"].get("provider_extra") or any(n["settings"].get("provider_extra") for n in suite["nodes"]):
+        raise SystemExit("Not started: this suite sets provider_extra itself; --*-parallel-tools would replace it")
+    return {"tool_choice": {"type": "auto", "disable_parallel_tool_use": False}}
+
+
 def cmd_match(args):
     s = suites.load(args.suite)
     overrides = {}
@@ -91,10 +105,13 @@ def cmd_match(args):
             for side, value in (("A", args.a_effort), ("B", args.b_effort))
             if value is not None
         }
+        for side, contestant, on in (("A", args.a, args.a_parallel_tools), ("B", args.b, args.b_parallel_tools)):
+            if on:
+                sides.setdefault(side, {})["provider_extra"] = parallel_tools_extra(s, contestant)
         listener, close = event_writer(args.events)
         try:
             body, operator = runner.run_match(
-                s, args.a, args.b, args.max_usd, overrides, args.repeats, sides, on_event=listener
+                s, args.a, args.b, args.max_usd, overrides, args.repeats, sides, on_event=listener, salt=args.salt
             )
         finally:
             close()
@@ -704,6 +721,18 @@ def main(argv=None):
     m.add_argument("--a-effort", choices=efforts, help="effort for A only (flagged)")
     m.add_argument("--b-effort", choices=efforts, help="effort for B only (flagged)")
     m.add_argument("--repeats", type=int, help="play each case this many times (fresh session each time); default 1")
+    m.add_argument(
+        "--salt",
+        type=int,
+        help="for checks only: play the worlds of this instance salt (default: a fresh one for every match)",
+    )
+    for side in ("a", "b"):
+        m.add_argument(
+            f"--{side}-parallel-tools",
+            action="store_true",
+            help=f"for checks only: let {side.upper()} (an anthropic: model) ask for several tool calls in one reply; "
+            "the engine still plays only the first (flagged)",
+        )
     m.add_argument(
         "--events",
         metavar="FILE",

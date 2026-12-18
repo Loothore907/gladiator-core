@@ -1,0 +1,24 @@
+suite: refund-queue-2.4.1-check
+version: 1
+description: >
+  One test, for checks against other harnesses: gladiator-bench/refund-queue@2.4.1 at the standard level, with the
+  node id `refund-queue` and the settings of the Dec 7 and Dec 16 library races of 2.4.1 (effort low, standard,
+  $0.75 an attempt). With the node id the same as another harness's and the same instance salt (gladiator match
+  --salt), every attempt plays the same generated world it played there. Those races ran with a reply limit of
+  46,875 tokens (gladiator match --max-output-tokens 46875); the 4096 below is the live race's default.
+
+defaults:
+  max_output_tokens: 4096   # includes reasoning/thinking tokens
+  effort: low
+  timeout_s: 180
+  difficulty: standard
+  attempt_budget_usd: 0.75  # hard budget per attempt (a test condition, not a safety net)
+
+success:
+  primary: outcome
+  profile: budget
+  tiebreak: [passed, task_correct, workflow_correct, cost_usd, wall_s]
+
+nodes:
+  - id: refund-queue
+    challenge: gladiator-bench/refund-queue@2.4.1
