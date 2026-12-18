@@ -24,7 +24,7 @@ OWN = (
     "https://app.gladiatorbench.com/signin",
     "https://app.gladiatorbench.com/terms",
     "https://app.gladiatorbench.com/privacy",
-    "mailto:hello@gladiatorbench.com",
+    "mailto:support@gladiatorbench.com",
     "https://github.com/Loothore907/gladiator-core",
     "https://github.com/Loothore907/gladiator-ledger",
 )
@@ -118,7 +118,7 @@ class HomePageTests(unittest.TestCase):
         links = read_footer(foot)
         self.assertIn("https://app.gladiatorbench.com/terms", links)
         self.assertIn("https://app.gladiatorbench.com/privacy", links)
-        self.assertIn("mailto:hello@gladiatorbench.com", links)
+        self.assertIn("mailto:support@gladiatorbench.com", links)
 
     def test_nothing_is_run_and_nothing_is_loaded_from_anywhere_else(self):
         for name in ("index.html", "404.html"):
