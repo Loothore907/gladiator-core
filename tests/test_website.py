@@ -21,6 +21,7 @@ OWN = (
     "https://ledger.gladiatorbench.com/",
     "https://results.gladiatorbench.com/",
     "https://app.gladiatorbench.com/plans",
+    "https://app.gladiatorbench.com/start",
     "https://app.gladiatorbench.com/signin",
     "https://app.gladiatorbench.com/terms",
     "https://app.gladiatorbench.com/privacy",

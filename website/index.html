@@ -72,23 +72,39 @@
   <symbol id="i-key" viewBox="0 0 40 40"><circle cx="13" cy="20" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M20 20h16M30 20v6M35 20v4" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="13" cy="20" r="2.5" fill="#17693d"/></symbol>
 </svg>
 
-<nav class="nav" aria-label="Main">
+<!-- The site bar, the same on every Gladiator Bench page: the name, the site's places and one sand button. On a
+     phone the places fold into a Menu (a <details>, so the page still runs no script). -->
+<nav class="nav" aria-label="Gladiator Bench">
   <div class="wrap">
-    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#helm"/></svg>Gladiator Bench</a>
+    <a class="brand" href="https://gladiatorbench.com/" aria-current="page"><svg aria-hidden="true"><use href="#helm"/></svg>Gladiator Bench</a>
     <div class="navlinks">
-      <a href="#how">How a match works</a>
-      <a href="#match">A real match</a>
-      <a href="#trust">Why believe it</a>
-      <a href="#where">Where to go</a>
       <a href="https://results.gladiatorbench.com/">Results</a>
+      <a href="https://app.gladiatorbench.com/plans">Plans</a>
+      <a href="https://app.gladiatorbench.com/start">Getting started</a>
+      <a href="https://ledger.gladiatorbench.com/" target="_blank" rel="noopener noreferrer" title="Opens ledger.gladiatorbench.com in a new tab">Hackathon entry<span class="ext" aria-hidden="true">↗</span><span class="vh"> (opens ledger.gladiatorbench.com in a new tab)</span></a>
     </div>
-    <a class="btn pri" href="https://ledger.gladiatorbench.com/">Open Ledger</a>
-    <a class="signin" href="https://app.gladiatorbench.com/signin">Sign in</a>
+    <a class="btn pri" href="https://app.gladiatorbench.com/signin">Sign in</a>
+    <details class="menu">
+      <summary>Menu</summary>
+      <div class="list">
+        <a href="https://results.gladiatorbench.com/">Results</a>
+        <a href="https://app.gladiatorbench.com/plans">Plans</a>
+        <a href="https://app.gladiatorbench.com/start">Getting started</a>
+        <a href="https://ledger.gladiatorbench.com/" target="_blank" rel="noopener noreferrer" title="Opens ledger.gladiatorbench.com in a new tab">Hackathon entry<span class="ext" aria-hidden="true">↗</span><span class="vh"> (opens ledger.gladiatorbench.com in a new tab)</span></a>
+      </div>
+    </details>
   </div>
 </nav>
 
 <header class="band hero" id="top">
   <div class="wrap">
+    <!-- This page's own parts, a second row inside the top of the page rather than in the site bar. -->
+    <nav class="sections" aria-label="On this page">
+      <a href="#how">How a match works</a>
+      <a href="#match">A real match</a>
+      <a href="#trust">Why believe it</a>
+      <a href="#where">Where to go</a>
+    </nav>
     <div class="top">
       <div>
         <h1>Two models. The same task. A sealed record of which did it better.</h1>
