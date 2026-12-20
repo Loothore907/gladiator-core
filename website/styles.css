@@ -88,6 +88,9 @@ code { font: 500 0.92em var(--mono); overflow-wrap: anywhere; }
 .navlinks { display: flex; flex-wrap: wrap; gap: 22px; margin-left: auto; font-size: 15px; font-weight: 500; }
 .navlinks a { text-decoration: none; opacity: 0.85; }
 .navlinks a:hover { opacity: 1; text-decoration: underline; }
+/* Sign in comes last, as plain text beside the button, and stays on a phone where the section links go. */
+.nav .signin { font-size: 15px; font-weight: 600; text-decoration: none; opacity: 0.85; }
+.nav .signin:hover { opacity: 1; text-decoration: underline; }
 .nav a:focus-visible, .foot a:focus-visible, .close a:focus-visible, .hero a:focus-visible { outline-color: #8fd3ff; }
 
 /* The top of the page and the arena */
@@ -251,6 +254,11 @@ pre code { font-size: inherit; }
   .nav .brand { gap: 8px; font-size: 16px; }
   .nav .brand svg { width: 26px; height: 26px; }
   .nav .btn { padding: 0 12px; font-size: 14px; }
+}
+/* Where "Gladiator Bench", the button and Sign in don't fit on one row (measured with the page's fonts: up to about
+   420px, and 481px to about 510px where the button is full size), Sign in takes a short row of its own, on the right. */
+@media (max-width: 430px), (min-width: 481px) and (max-width: 525px) {
+  .nav .signin { flex-basis: 100%; text-align: right; margin-top: -10px; padding-bottom: 10px; }
 }
 @media (max-width: 600px) {
   .navlinks { display: none; }
