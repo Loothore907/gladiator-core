@@ -1,7 +1,7 @@
 # Gladiator Bench
 
 > Head-to-head evaluation of AI models. Two models work through the same freshly generated scenarios of a
-> tool-using workflow, under identical settings and a hard spending cap, and each pair of attempts is judged.
+> tool-using workflow, under identical settings and a spending cap, and each pair of attempts is judged.
 > The result is a claim about that one task, with how sure it is. It is never a general ranking, there is no
 > leaderboard, and no winner is named when the evidence is thin or level.
 
