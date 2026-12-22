@@ -111,7 +111,7 @@ code { font: 500 0.92em var(--mono); overflow-wrap: anywhere; }
 .lede { margin-top: 18px; max-width: 60ch; font-size: 18px; color: #cfe1e0; }
 .lede b { color: #fff; font-weight: 600; }
 .hero .note { margin-top: 14px; font-size: 14px; color: #a9c4c3; }
-.figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin: 0; border-radius: 14px; overflow: hidden; }
+.figs { display: grid; gap: 2px; margin: 0; border-radius: 14px; overflow: hidden; }
 .figs div { padding: 16px 14px; background: rgba(255, 255, 255, 0.08); }
 .figs dt { font: 800 clamp(28px, 3vw, 40px)/1 var(--display); font-stretch: 110%; color: var(--sand); white-space: nowrap; }
 .figs dd { margin: 8px 0 0; font-size: 14px; line-height: 1.35; color: #cfe1e0; }

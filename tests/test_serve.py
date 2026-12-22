@@ -547,14 +547,17 @@ class FrontPageTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return f"http://127.0.0.1:{server.server_address[1]}"
 
-    def test_it_points_a_person_to_the_page_that_races_here(self):
+    def test_it_points_a_person_to_the_page_with_its_races(self):
         with mock.patch("builtins.print"):
             answer = urllib.request.urlopen(self.started(page="https://ledger.example.org/") + "/")
             text = answer.read().decode()
         self.assertEqual(answer.status, 200)
         self.assertTrue(answer.headers["Content-Type"].startswith("text/html"))
         self.assertIn("race runner", text)
-        self.assertIn('<a href="https://ledger.example.org/">https://ledger.example.org/</a>', text)
+        link = '<a href="https://ledger.example.org/">https://ledger.example.org/</a>'
+        self.assertIn(f"The races run here are on record at {link}.", text)
+        # it never says a visitor can start one there: this runner may take no visitor's key at all
+        self.assertNotIn("started from", text)
         # the Gladiator Bench top bar: the brand and Home go back to gladiatorbench.com, and Ledger is one step away
         self.assertIn('<a class="brand" href="https://gladiatorbench.com/">', text)
         self.assertIn('<a href="https://gladiatorbench.com/">Home</a>', text)
@@ -581,7 +584,7 @@ class FrontPageTests(unittest.TestCase):
         with mock.patch("builtins.print"):
             text = urllib.request.urlopen(self.started() + "/").read().decode()
         self.assertIn(serve.LEDGER_HOWTO, text)
-        self.assertNotIn("Races on this runner are started from", text)
+        self.assertNotIn("The races run here are on record at", text)
 
     def test_every_other_unknown_address_is_still_not_found(self):
         with mock.patch("builtins.print"):

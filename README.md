@@ -45,6 +45,11 @@ uv run gladiator match --suite suites/ten_case.yaml --a scripted:golden --b scri
 `gladiator serve` is the race runner: it plays one fresh scenario between two models and streams every step to a
 page as it happens. It reads your key from `.env` (or from the environment) and nothing else needs setting.
 
+Before you run it: many of these tests have levels with notes hidden in the made-up records that try to make the
+AI break its rules. OpenRouter asks for its written approval before prompt injection testing, and Anthropic's
+rules limit it too. Other providers have rules of their own. Check yours, and get its approval if it needs one,
+before you race those levels. We can't give you that permission, and your provider can suspend your account.
+
 ```bash
 cp .env.example .env         # put ONE key in it; any of the four will do
 uv run gladiator serve       # http://127.0.0.1:8787, this machine only

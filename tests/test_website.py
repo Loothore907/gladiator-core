@@ -113,6 +113,21 @@ class HomePageTests(unittest.TestCase):
         self.assertIn("https://ledger.gladiatorbench.com/", links)
         self.assertIn("https://github.com/Loothore907/gladiator-core", links)
 
+    def test_neither_page_offers_a_live_race_on_ledger(self):
+        # The hosted runner takes no visitor's key (since December 2026): Ledger is a record to read, and the
+        # commands for a race on one's own machine are in the READMEs, under their note on provider rules.
+        for name in ("index.html", "404.html"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            for offer in ("paste a key", "race live", "raced live", "Race two models live", "#race-two-models-live"):
+                self.assertNotIn(offer, text, name)
+
+    def test_the_readme_puts_the_note_on_provider_rules_above_the_live_race_commands(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = text.split("## A live race, with your own key\n", 1)[1].split("\n## ", 1)[0]
+        before = " ".join(section.split("```bash", 1)[0].split())
+        self.assertIn("Before you run it: many of these tests have levels with notes hidden", before)
+        self.assertIn("your provider can suspend your account.", before)
+
     def test_the_footer_links_the_terms_the_privacy_policy_and_a_contact_address(self):
         # A payment provider looks for these on the main site before paid plans go live.
         foot = (SITE / "index.html").read_text(encoding="utf-8").split("<footer", 1)[1]

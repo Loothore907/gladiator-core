@@ -1758,11 +1758,12 @@ NOT_FOR_SEARCH = "noindex, nofollow"
 
 
 def front_page(page: str | None = None) -> bytes:
-    """The runner's own address, for a person: what this is and where races are started. `page` is the
-    address its operator named (--page), written as given; with none it says how a page is set up."""
+    """The runner's own address, for a person: what this is and where its races can be read. `page` is the
+    address its operator named (--page), written as given; with none it says how a page is set up. It does not
+    say that a race can be started there: that depends on what the runner takes (an invite, a visitor's key)."""
     if page:
         link = f'<a href="{html.escape(page)}">{html.escape(page)}</a>'
-        where = f'<p class="go">Races on this runner are started from {link}.</p>'
+        where = f'<p class="go">The races run here are on record at {link}.</p>'
     else:
         where = (
             "<p>Races are started from a page that uses this runner. Ledger does: "
