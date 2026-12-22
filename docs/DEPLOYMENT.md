@@ -47,8 +47,8 @@ uv run gladiator serve                                # this machine only, your 
   still "Not found.".
 - A race is built from safe choices only: a task from the base suite's locked challenges, two models from the
   server's list, a difficulty level and a scoring profile. Free text never reaches the engine.
-- Money is guarded three times: a hard cap per race, limits the server will not go past (a race starts only if
-  its whole cap still fits), and one race at a time. The limits are a total (`--total-usd`), a budget per
+- Money is guarded three times: a cap per race, by the engine's own count, limits the server will not go past (a
+  race starts only if its whole cap still fits), and one race at a time. The limits are a total (`--total-usd`), a budget per
   provider (`--provider-usd openrouter=30`, repeatable), or both. A model is offered only while its provider
   can cover one more race and this server holds that provider's key; `/options` shows the cap of one race, each
   budget and what is left of it, and the total and what is left of that, so a page can say what a race may
