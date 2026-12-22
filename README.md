@@ -65,7 +65,7 @@ fixed before it starts: $0.25 for a race between small models and $5.00 in all, 
 which the runner starts nothing more (`--max-usd`, `--total-usd`). On the project's own matches a race between two
 of the small models cost from under a cent (Claude Haiku 5.5 against GPT-6 Luna) to about six cents (the two Gemini
 Flash-Lites, or Qwen 3.8 27B against GLM-5.3) on average, and one with Sonnet 5.5 in it about six. The key stays on
-your machine and is sent to its own provider and to nobody else.
+your machine and is sent to its own provider and to nobody else, unless your computer is set to use another address.
 
 The runner listens on this machine only. A page served from this machine may call it (the
 [Gladiator Ledger](https://github.com/Loothore907/gladiator-ledger) page does, to race two models and add the
