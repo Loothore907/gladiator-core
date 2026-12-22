@@ -8,7 +8,7 @@
 ## Pages
 
 - [Home](https://gladiatorbench.com/): what a match is, one real match, and why a result can be believed
-- [Ledger](https://ledger.gladiatorbench.com/): the record of every match; pick a workflow and two models to read the verdict, how sure it is, and the matches behind it
+- [Ledger](https://ledger.gladiatorbench.com/): a public record of matches; pick a workflow and two models to read the verdict, how sure it is, and the matches behind it
 
 ## Source and method
 

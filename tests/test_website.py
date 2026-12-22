@@ -126,8 +126,13 @@ class HomePageTests(unittest.TestCase):
         for name in ("index.html", "404.html"):
             text = " ".join((SITE / name).read_text(encoding="utf-8").split())
             self.assertIn("Ledger is a public record of matches", text, name)
-            self.assertNotIn("the record of every match", text, name)
+        for name in ("index.html", "404.html", "llms.txt"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            for claim in ("record of every match", "keeps every match"):
+                self.assertNotIn(claim, text, name)
+        self.assertIn("): a public record of matches; pick", (SITE / "llms.txt").read_text(encoding="utf-8"))
         home = " ".join((SITE / "index.html").read_text(encoding="utf-8").split())
+        self.assertIn("Ledger keeps its matches in a graph", home)
         self.assertIn("see the plans</a>. Races on your own provider key are paused for now.</p>", home)
 
     def test_the_readme_puts_the_note_on_provider_rules_above_the_live_race_commands(self):
