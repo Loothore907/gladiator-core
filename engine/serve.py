@@ -1763,7 +1763,7 @@ def front_page(page: str | None = None) -> bytes:
     say that a race can be started there: that depends on what the runner takes (an invite, a visitor's key)."""
     if page:
         link = f'<a href="{html.escape(page)}">{html.escape(page)}</a>'
-        where = f'<p class="go">The races run here are on record at {link}.</p>'
+        where = f'<p class="go">Finished races run here are on record at {link}.</p>'
     else:
         where = (
             "<p>Races are started from a page that uses this runner. Ledger does: "

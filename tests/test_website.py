@@ -121,6 +121,15 @@ class HomePageTests(unittest.TestCase):
             for offer in ("paste a key", "race live", "raced live", "Race two models live", "#race-two-models-live"):
                 self.assertNotIn(offer, text, name)
 
+    def test_the_pages_call_ledger_a_public_record_and_say_own_key_races_are_paused(self):
+        # legal, 2026-12-22: a race cut off partway leaves no record, so Ledger is not "the record of every match"
+        for name in ("index.html", "404.html"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            self.assertIn("Ledger is a public record of matches", text, name)
+            self.assertNotIn("the record of every match", text, name)
+        home = " ".join((SITE / "index.html").read_text(encoding="utf-8").split())
+        self.assertIn("see the plans</a>. Races on your own provider key are paused for now.</p>", home)
+
     def test_the_readme_puts_the_note_on_provider_rules_above_the_live_race_commands(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         section = text.split("## A live race, with your own key\n", 1)[1].split("\n## ", 1)[0]

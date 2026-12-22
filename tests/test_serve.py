@@ -555,7 +555,7 @@ class FrontPageTests(unittest.TestCase):
         self.assertTrue(answer.headers["Content-Type"].startswith("text/html"))
         self.assertIn("race runner", text)
         link = '<a href="https://ledger.example.org/">https://ledger.example.org/</a>'
-        self.assertIn(f"The races run here are on record at {link}.", text)
+        self.assertIn(f"Finished races run here are on record at {link}.", text)
         # it never says a visitor can start one there: this runner may take no visitor's key at all
         self.assertNotIn("started from", text)
         # the Gladiator Bench top bar: the brand and Home go back to gladiatorbench.com, and Ledger is one step away
@@ -584,7 +584,7 @@ class FrontPageTests(unittest.TestCase):
         with mock.patch("builtins.print"):
             text = urllib.request.urlopen(self.started() + "/").read().decode()
         self.assertIn(serve.LEDGER_HOWTO, text)
-        self.assertNotIn("The races run here are on record at", text)
+        self.assertNotIn("Finished races run here are on record at", text)
 
     def test_every_other_unknown_address_is_still_not_found(self):
         with mock.patch("builtins.print"):
