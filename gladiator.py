@@ -94,7 +94,15 @@ def cmd_match(args):
         listener, close = event_writer(args.events)
         try:
             body, operator = runner.run_match(
-                s, args.a, args.b, args.max_usd, overrides, args.repeats, sides, on_event=listener
+                s,
+                args.a,
+                args.b,
+                args.max_usd,
+                overrides,
+                args.repeats,
+                sides,
+                on_event=listener,
+                checked_only=args.checked_levels_only,
             )
         finally:
             close()
@@ -184,6 +192,7 @@ def cmd_serve(args):
         own_per_key=args.own_keys_per_key,
         own_parallel=args.own_keys_parallel,
         client_header=args.client_address_header,
+        checked_only=args.checked_levels_only,
     )
     reader = args.reader
     if reader:  # the model that reads a signed-in visitor's description on the build page
@@ -250,6 +259,10 @@ def cmd_serve(args):
             f"server's own, counted by "
             f"{args.client_address_header or 'the address of the connection'})"
         )
+    if races.checked_only:
+        out += "\n  only levels checked to hold no notes written to trick the AI (engine/planted.py)"
+        if races.unchecked:
+            out += f"\n  not offered, no level checked: {', '.join(races.unchecked)}"
     if races.unpriced:  # asked for again while the server runs
         out += "".join(f"\n  not offered until it has a price: {m} ({why})" for m, why in races.unpriced.items())
     holds, counted = ledger.recovered
@@ -710,6 +723,12 @@ def main(argv=None):
         help="write what happens as it happens, one JSON object per line, to FILE (or - for standard output): "
         "for a live view of the match. Public facts only.",
     )
+    m.add_argument(
+        "--checked-levels-only",
+        action="store_true",
+        help="refuse a suite with any test or level not on the list checked to hold no notes written to trick the "
+        "AI (engine/planted.py)",
+    )
     m.set_defaults(func=cmd_match)
 
     sv = sub.add_parser("serve", help="race runner: start one match over HTTP and stream it as it happens")
@@ -827,6 +846,12 @@ def main(argv=None):
         action="append",
         help="a web origin allowed to call this server from a browser (repeatable). A runner with no invites "
         "needs none for a page served from this machine (http://localhost:8000 and the like)",
+    )
+    sv.add_argument(
+        "--checked-levels-only",
+        action="store_true",
+        help="offer only tests and levels checked to hold no notes written to trick the AI (engine/planted.py); "
+        "always on with invites or --own-keys",
     )
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8787)

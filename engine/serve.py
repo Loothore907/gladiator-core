@@ -85,7 +85,7 @@ from pathlib import Path
 import yaml
 
 import providers
-from engine import blueprint, packages, record, runner, session
+from engine import blueprint, packages, planted, record, runner, session
 from engine import suite as suites
 from engine.budget import load_placement, price_for
 from engine.validate import plain_problems, plain_summary
@@ -302,6 +302,11 @@ def default_level(levels) -> str:
     return "standard" if "standard" in levels else levels[0]
 
 
+# Whose keys a race paid for by its visitor may be played with. A visitor's own key straight from OpenAI or Google is
+# not taken at any level; those providers' models can be raced with an OpenRouter key where the runner offers them
+# through OpenRouter.
+# The scripted players are this repository's own: they call nobody.
+OWN_KEY_PROVIDERS = ("anthropic", "openrouter", "scripted")
 OWN_LINE = 10  # races with a visitor's own key that may wait for a place at once
 OWN_WAIT_S = 15 * 60  # how long one waits for a place before it is refused
 # Races one provider key may start in an hour, from any address. Six is one about every ten minutes: more than a
@@ -569,7 +574,12 @@ class Races:
         own_wait_s: float = OWN_WAIT_S,
         client_header: str | None = None,
         tracks: list[tuple[str, float]] | None = None,
+        checked_only: bool = False,
     ):
+        # Only tests and levels checked to hold no planted notes (engine/planted.py). Always so on a server that
+        # takes anyone else's races, by invite or with their own key: nothing can turn it off there.
+        self.checked_only = bool(checked_only or own_keys or codes is not None)
+        self.unchecked: list[str] = []  # the suite's tests with no checked level: not offered
         # Where a request's own address is read from. Behind a host's proxy every connection comes from the
         # proxy, which writes the visitor's address into a header: name that header here (on Fly.io,
         # Fly-Client-IP). Without one the address of the connection itself is used. A header is only as
@@ -642,12 +652,21 @@ class Races:
                 continue  # only locked challenge packages can be raced
             manifest = packages.resolve(node["challenge"]).manifest
             offered = manifest.get("difficulty") or ["standard"]
+            if self.checked_only:
+                offered = planted.clean_levels(planted.ref_of(node), offered)
+                if not offered:
+                    self.unchecked.append(node["id"])
+                    continue
             self.tasks[node["id"]] = {
                 "name": node["name"],
                 "challenge": node["challenge"],
                 "status": node["provenance"].get("status"),
                 "levels": live_levels(offered),
             }
+        if self.checked_only and not self.tasks:
+            raise SystemExit(
+                f"No test in {base_suite} is on the list checked to hold no planted notes: nothing to race."
+            )
         # The conditions a race can be played under, smallest budget per attempt first. The base suite is one;
         # each `tracks` entry (a suite file and the cap of one race under it) adds another with the same tests and
         # a larger budget per attempt, for models that would be cut off under the base one. A model is raced under
@@ -864,8 +883,9 @@ class Races:
 
     # ---- a race its visitor pays for, with their own key ----------------------------------------------------
     def own_models(self) -> list[str]:
-        """The models a race with the visitor's own key may use: those named for it that have a price now."""
-        return [m for m in self.own_wanted if m not in self.unpriced]
+        """The models a race with the visitor's own key may use: those named for it that have a price now,
+        from a provider whose keys are taken from a visitor (`OWN_KEY_PROVIDERS`)."""
+        return [m for m in self.own_wanted if m not in self.unpriced and providers.parse(m)[0] in OWN_KEY_PROVIDERS]
 
     def check_own(self, ask: dict) -> dict:
         """A request that carries its own keys: every value one this server offers, a key for each model's
@@ -1380,6 +1400,7 @@ class Races:
                 parallel=self.batch_parallel if runs > 1 else 1,
                 after_attempt=after if ask["early_stop"] else None,
                 keys=keys,
+                checked_only=self.checked_only,  # asked again of the very suite that is played
             )
             if keys:
                 body, operator = without_keys(body, keys), without_keys(operator, keys)

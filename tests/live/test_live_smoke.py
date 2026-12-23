@@ -48,7 +48,9 @@ def test_provider_end_to_end(contestant):
         )
     with mock.patch("builtins.print"):
         # The real model plays side A; the free offline golden player is side B.
-        body, _ = runner.run_match(suites.load(str(ROOT / "suites" / "smoke.yaml")), contestant, "scripted:golden", CAP)
+        body, _ = runner.run_match(
+            suites.load(str(ROOT / "suites" / "smoke.yaml")), contestant, "scripted:golden", CAP, checked_only=True
+        )
     results = body["contestants"]["A"]["results"]
     for r in results:  # show what the model sent when a case ended early (diagnosis, not a failure)
         if r["termination"] != "session_ended" and r["turns"]:
