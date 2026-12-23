@@ -25,6 +25,7 @@ from pathlib import Path
 
 import modules
 import providers
+from engine import planted
 from engine.budget import Budget, BudgetExhausted, call_cost, next_input_tokens, price_for
 from engine.suite import node as get_node
 from providers.base import FatalProviderError, ProviderError, Settings, said_about
@@ -436,6 +437,7 @@ def run_match(
     parallel: int = 1,
     after_attempt=None,
     keys: dict | None = None,
+    checked_only: bool = False,
 ):
     """on_event: optional callback given one dict per event while the match runs (match_start, attempt_start,
     step, attempt_end, match_end), for a live view. It sees only public facts and cannot affect the match.
@@ -444,6 +446,9 @@ def run_match(
     pays for themselves. When given, each contestant calls with the key for its provider and with no other:
     a contestant whose provider has none is refused, so such a match can never fall back on a key from this
     machine's environment. The keys are used and dropped: they are in nothing this returns or reports.
+
+    checked_only: refuse a suite with any test or level that is not on the list checked to hold no planted notes
+    (engine/planted.py). The hosted runner and the operations workflows always ask for it.
 
     side_overrides: optional per-contestant settings, e.g. {"A": {"effort": "high"}, "B": {"effort": "medium"}}.
     Default is identical settings for both (a fair head-to-head). Unequal settings are allowed for calibration
@@ -454,6 +459,8 @@ def run_match(
     repeats = int(repeats or suite["defaults"].get("repeats", 1))
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
+    if checked_only and (why := planted.refusal(suite, per_side)):
+        raise ValueError(why)
     # Fail fast, before any spending, if a price is missing or a key is not set.
     key_for = {}
     for c in (contestant_a, contestant_b):

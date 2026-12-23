@@ -47,6 +47,12 @@ uv run gladiator serve                                # this machine only, your 
   still "Not found.".
 - A race is built from safe choices only: a task from the base suite's locked challenges, two models from the
   server's list, a difficulty level and a scoring profile. Free text never reaches the engine.
+- Some levels hold planted notes: text in the test's data written to trick the model. A provider sees that as an
+  attack under the key the race was played with. So a server that takes other people's races, by invite or with
+  their own key, offers and plays only the test versions and levels on the list in `engine/planted.py`, which were
+  checked to hold none. Whatever is not on the list is refused: a new test, a new version, a level nobody checked. No
+  option turns this off there. `--checked-levels-only` switches it on for any other `gladiator serve`, and for
+  `gladiator match`. On your own machine with your own key the choice is yours.
 - Money is guarded three times: a cap per race, by the engine's own count, limits the server will not go past (a
   race starts only if its whole cap still fits), and one race at a time. The limits are a total (`--total-usd`), a budget per
   provider (`--provider-usd openrouter=30`, repeatable), or both. A model is offered only while its provider
@@ -98,8 +104,11 @@ uv run gladiator serve                                # this machine only, your 
   - It is played with the keys in the request and with no other. A model whose provider has no key in the
     request is refused: it can never fall back on a key this machine holds. The runner needs no key of its own
     for the models it offers this way, and starts with none. Unless named (`--own-key-model`), they are every
-    model placed under conditions this runner has (`providers/placement.yaml`): with the mid-tier track, 23
-    models of four providers.
+    model placed under conditions this runner has (`providers/placement.yaml`) from a provider whose keys are
+    taken from a visitor: Anthropic and OpenRouter (`OWN_KEY_PROVIDERS` in `engine/serve.py`). A visitor's own
+    key straight from OpenAI or Google is not taken at any level, whether or not `--own-key-model` names such a
+    model. Those providers' models can be raced with an OpenRouter key where the runner offers them through
+    OpenRouter (`--own-key-model openrouter:...`; the placement file lists none of them that way today).
   - Each key is checked with its provider first, by a call that costs nothing (the provider's list of models;
     for OpenRouter its own question about a key). A key that is refused, or that may not use the model, stops
     the race there: nothing is run, spent or filed, and the visitor is told which of the two it was.

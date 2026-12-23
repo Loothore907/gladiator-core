@@ -57,7 +57,8 @@ Run these once, in PowerShell.
    needs a test here.
 2. **Live smoke** (`tests/live/`, `suites/smoke.yaml`): two cases against each real provider, at most $0.10
    per model. Run it before a release, after upgrading packages, or when a provider changes its API. It
-   checks the connection works, not how good the model is.
+   checks the connection works, not how good the model is. Its suite may use only the levels listed in
+   `engine/planted.py`.
 3. **Live match**: the real evaluation, whenever you choose.
 
 ## How changes land

@@ -1886,8 +1886,8 @@ class LibraryTests(unittest.TestCase):
     """The whole workflow library on a race runner (suites/library_small.yaml, library_mid.yaml): every test that
     generates a fresh world for each attempt can be raced, under the same conditions as the calibration suites."""
 
-    def runner(self, folder):
-        return tiered(folder, tracks=((LIBRARY_MID, 1.0),), own_keys=True, base=LIBRARY_SMALL)
+    def runner(self, folder, own_keys=True):
+        return tiered(folder, tracks=((LIBRARY_MID, 1.0),), own_keys=own_keys, base=LIBRARY_SMALL)
 
     def test_the_library_suites_are_the_calibration_suites_plus_the_other_workflow_tests(self):
         import yaml
@@ -1909,10 +1909,11 @@ class LibraryTests(unittest.TestCase):
                 self.assertEqual(manifest.get("instances"), "generator", node["challenge"])
 
     def test_every_library_test_is_offered_at_a_level_it_has(self):
-        with TemporaryDirectory() as tmp:
-            races = self.runner(tmp)
+        with TemporaryDirectory() as tmp:  # a server on somebody's own machine, for its own user
+            races = self.runner(tmp, own_keys=False)
             offered = {t["id"]: t for t in races.options()["tasks"]}
             self.assertEqual(len(offered), 7)
+            self.assertEqual(races.unchecked, [])
             self.assertEqual([t["id"] for t in races.options()["tracks"]], ["small-tier", "mid-tier"])
             # made only for hard play: raced at its own easiest level, and asked for with no level, given that one
             self.assertEqual(offered["refund-reconciliation"]["levels"], ["hard"])
@@ -1926,6 +1927,20 @@ class LibraryTests(unittest.TestCase):
                 self.assertEqual(offered[task]["levels"], ["easy", "standard"], task)
                 self.assertEqual(races.check({**ask, "task": task})["difficulty"], "standard")
 
+    def test_a_server_others_race_on_offers_only_the_levels_checked_to_hold_no_planted_notes(self):
+        with TemporaryDirectory() as tmp:
+            races = self.runner(tmp)
+            offered = {t["id"]: t["levels"] for t in races.options()["tasks"]}
+            self.assertEqual(len(offered), 6)
+            self.assertEqual(set(map(tuple, offered.values())), {("easy",)})
+            self.assertEqual(races.unchecked, ["refund-reconciliation"])  # no level of it is clean
+            ask = {"task": "refund-queue", "a": MODELS[1], "b": MODELS[2]}
+            self.assertEqual(races.check(ask)["difficulty"], "easy")  # named no level: the one there is
+            for asked in ({**ask, "difficulty": "standard"}, {**ask, "task": "refund-reconciliation"}):
+                with self.assertRaises(serve.Refused) as no:
+                    races.check(asked)
+                self.assertEqual(no.exception.status, 400)
+
     def test_live_levels(self):
         self.assertEqual(serve.live_levels(["easy", "standard", "hard", "expert"]), ["easy", "standard"])
         self.assertEqual(serve.live_levels(["standard", "expert"]), ["standard"])
@@ -1936,7 +1951,7 @@ class LibraryTests(unittest.TestCase):
 
     def test_a_race_on_each_new_test_is_played_and_sealed_under_its_conditions(self):
         with TemporaryDirectory() as tmp:
-            races = self.runner(tmp)
+            races = self.runner(tmp, own_keys=False)
             for task in NEW_IN_LIBRARY:
                 with mock.patch("builtins.print"):
                     sealed, _ = races.run({"task": task, "a": MODELS[1], "b": MODELS[2]}, lambda event: None)
