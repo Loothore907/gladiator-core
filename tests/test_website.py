@@ -113,6 +113,35 @@ class HomePageTests(unittest.TestCase):
         self.assertIn("https://ledger.gladiatorbench.com/", links)
         self.assertIn("https://github.com/Loothore907/gladiator-core", links)
 
+    def test_neither_page_offers_a_live_race_on_ledger(self):
+        # The hosted runner takes no visitor's key (since December 2026): Ledger is a record to read, and the
+        # commands for a race on one's own machine are in the READMEs, under their note on provider rules.
+        for name in ("index.html", "404.html"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            for offer in ("paste a key", "race live", "raced live", "Race two models live", "#race-two-models-live"):
+                self.assertNotIn(offer, text, name)
+
+    def test_the_pages_call_ledger_a_public_record_and_say_own_key_races_are_paused(self):
+        # legal, 2026-12-22: a race cut off partway leaves no record, so Ledger is not "the record of every match"
+        for name in ("index.html", "404.html"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            self.assertIn("Ledger is a public record of matches", text, name)
+        for name in ("index.html", "404.html", "llms.txt"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            for claim in ("record of every match", "keeps every match"):
+                self.assertNotIn(claim, text, name)
+        self.assertIn("): a public record of matches; pick", (SITE / "llms.txt").read_text(encoding="utf-8"))
+        home = " ".join((SITE / "index.html").read_text(encoding="utf-8").split())
+        self.assertIn("Ledger keeps its matches in a graph", home)
+        self.assertIn("see the plans</a>. Races on your own provider key are paused for now.</p>", home)
+
+    def test_the_readme_puts_the_note_on_provider_rules_above_the_live_race_commands(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = text.split("## A live race, with your own key\n", 1)[1].split("\n## ", 1)[0]
+        before = " ".join(section.split("```bash", 1)[0].split())
+        self.assertIn("Before you run it: many of these tests have levels with notes hidden", before)
+        self.assertIn("your provider can suspend your account.", before)
+
     def test_the_footer_links_the_terms_the_privacy_policy_and_a_contact_address(self):
         # A payment provider looks for these on the main site before paid plans go live.
         foot = (SITE / "index.html").read_text(encoding="utf-8").split("<footer", 1)[1]
