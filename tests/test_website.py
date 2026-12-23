@@ -133,6 +133,9 @@ class HomePageTests(unittest.TestCase):
         self.assertIn("): a public record of matches; pick", (SITE / "llms.txt").read_text(encoding="utf-8"))
         home = " ".join((SITE / "index.html").read_text(encoding="utf-8").split())
         self.assertIn("Ledger keeps its matches in a graph", home)
+        # its answer keys are published for the matches Ledger holds, not for every match anyone plays
+        self.assertIn("These four hold for every match in Ledger's public record, live races included.", home)
+        self.assertNotIn("guarantees hold for every match", home)
         self.assertIn("see the plans</a>. Races on your own provider key are paused for now.</p>", home)
 
     def test_the_readme_puts_the_note_on_provider_rules_above_the_live_race_commands(self):
@@ -149,6 +152,34 @@ class HomePageTests(unittest.TestCase):
         self.assertIn("https://app.gladiatorbench.com/terms", links)
         self.assertIn("https://app.gladiatorbench.com/privacy", links)
         self.assertIn("mailto:support@gladiatorbench.com", links)
+
+    def test_the_menu_calls_ledger_by_its_name(self):
+        # It read "Hackathon entry" until the owner changed it (2026-12-22): once in the bar, once in the Menu.
+        page = (SITE / "index.html").read_text(encoding="utf-8")
+        bar = page.split('<nav class="nav"')[1].split("</nav>")[0]
+        self.assertNotIn("Hackathon", bar)
+        links = re.findall(r'<a href="https://ledger\.gladiatorbench\.com/"[^>]*>([^<]*)<', bar)
+        self.assertEqual(links, ["Ledger", "Ledger"])
+
+    def test_the_top_bar_stays_in_view_and_nothing_lands_under_it(self):
+        # Owner, 2026-12-16 (first on the app's signed-in pages, gladiator-platform PR 329) and again on 2026-12-22:
+        # a slim bar fixed at the top. No browser runs here, so this holds the parts it is made of.
+        styles = (SITE / "styles.css").read_text(encoding="utf-8")
+
+        def rule(selector):
+            return re.search(rf"^{re.escape(selector)} \{{([^}}]*)\}}", styles, re.M).group(1)
+
+        self.assertIn("position: sticky; top: 0;", rule(".nav"))
+        self.assertIn("min-height: var(--bar);", rule(".nav .wrap"))
+        self.assertIn("scroll-padding-top: calc(var(--bar) + 16px);", rule("html"))
+        # sticky holds only inside its parent, so the bar stands straight in the body
+        page = (SITE / "index.html").read_text(encoding="utf-8")
+        before = page.split("<body>")[1].split('<nav class="nav"')[0]
+        for tag in ("header", "div", "main", "section"):
+            self.assertNotIn(f"<{tag}", before)
+        # the open Menu scrolls by itself in a short window, since the bar it hangs from does not move
+        self.assertIn("max-height: calc(100vh - var(--bar));", rule(".menu .list"))
+        self.assertIn("overflow-y: auto;", rule(".menu .list"))
 
     def test_nothing_is_run_and_nothing_is_loaded_from_anywhere_else(self):
         for name in ("index.html", "404.html"):
