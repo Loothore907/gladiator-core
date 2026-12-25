@@ -1806,7 +1806,7 @@ class OddBodyTests(unittest.TestCase):
         self.assertEqual([line for line in self.printed if "failed" in line], [])
         self.assertEqual(self.races.ledger.state["by_code"], {})
 
-    def test_the_viewer_of_a_race_that_breaks_sees_its_kind_and_place_only(self):
+    def test_the_viewer_of_a_race_that_breaks_sees_its_kind_only_and_the_log_its_place(self):
         def broken(*_, **__):
             raise RuntimeError("our key " + self.CANARY + " in an error's words")
 
@@ -1822,4 +1822,8 @@ class OddBodyTests(unittest.TestCase):
         failed = [b for b in stream.split("\n\n") if "event: failed" in b]
         self.assertEqual(len(failed), 1, stream[-500:])
         error = json.loads(failed[0].split("data: ", 1)[1])["error"]
-        self.assertRegex(error, r"^RuntimeError at test_serve\.py line \d+$")
+        self.assertEqual(error, "RuntimeError")  # its kind only (security's N1, Dec 25)
+        broke = [line for line in self.printed if "a race broke" in line]
+        self.assertEqual(len(broke), 1, self.printed[-5:])  # and the runner's log says where, for whoever mends it
+        self.assertRegex(broke[0], r"^  \[serve\] a race broke: RuntimeError at test_serve\.py line \d+$")
+        self.assertNotIn("CANARY", "\n".join(self.printed))

@@ -1832,9 +1832,11 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                 except Refused as no:
                     result["refused"] = no
                 except Exception as e:  # noqa: BLE001  report it to the viewer; the ledger already counted the cap
-                    # Its kind and place only (security, Dec 24 2026, L2 R1): on a race this runner pays for no
-                    # visitor's key is in it to take out, so an error that repeated our own key would reach the viewer.
-                    result["error"] = error_kind(e)
+                    # Never its words (security, Dec 24 2026, L2 R1): on a race this runner pays for no visitor's key
+                    # is in it to take out, so an error that repeated our own key would reach the viewer. The viewer
+                    # gets its kind; the runner's log gets its kind and place, for whoever mends it (Dec 25, N1).
+                    result["error"] = type(e).__name__
+                    runner.say(f"  [serve] a race broke: {error_kind(e)}")
                 finally:
                     events.put(None)
 
