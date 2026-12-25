@@ -27,7 +27,7 @@ from typing import Any
 
 import yaml
 
-from engine import blueprint, packages, session
+from engine import blueprint, packages, runner, session
 from engine.validate import plain_problems, plain_summary
 
 WAIT_S = 40.0  # how long one call waits for the checks before it answers "still checking" (clients time out near 60)
@@ -359,7 +359,10 @@ class Designs:
                     found = plain_problems(result.get("levels") or {}) or result["problems"]
                     job.update(state="refused", stage=result["stage"], nothing_written=True, problems=found)
             except Exception as e:  # noqa: BLE001  the assistant must hear what happened
-                job.update(state="failed", problems=[f"{type(e).__name__}: {e}"])
+                # its kind only: an error's words can hold whatever was sent, or a path on this machine (L2 R4)
+                # on stdio, standard output belongs to the protocol: the log line goes to standard error, first
+                print(f"  [assistant] a test check failed: {runner.error_kind(e)}", file=sys.stderr, flush=True)
+                job.update(state="failed", problems=[type(e).__name__])
             finally:
                 job["seconds"] = round(time.time() - job["started"], 1)
                 self.busy.release()

@@ -34,6 +34,17 @@ from providers.base import FatalProviderError, ProviderError, Settings
 RECORD_VERSION = 2
 
 
+def error_kind(e: BaseException) -> str:
+    """An error's kind and where in this engine it happened, never its own words: they can hold a key, an address or
+    whatever a request sent. A file or connection error keeps its number."""
+    number = f" (errno {e.errno})" if isinstance(getattr(e, "errno", None), int) else ""
+    frames = traceback.extract_tb(e.__traceback__) if e.__traceback__ else []
+    here = Path(__file__).resolve().parent.parent
+    ours = [f for f in frames if Path(f.filename).resolve().is_relative_to(here)]
+    where = f" at {Path(ours[-1].filename).name} line {ours[-1].lineno}" if ours else ""
+    return f"{type(e).__name__}{number}{where}"
+
+
 def _git_commit(root: Path | None = None) -> str | None:
     """The git commit of the engine's own checkout, so a record says exactly which code produced it.
 
@@ -365,17 +376,18 @@ def run_contestant(
             )
         except FatalProviderError as e:
             # A provider that refuses a key often repeats part of it. What it said goes into the stream, the log
-            # and the sealed record, so the key is taken out first (the same below, traceback included).
+            # and the sealed record, so the key is taken out first (the same below).
             why = provider.hide(e)
             emit("attempt_end", passed=False, termination="not_run", error=why)
             state["dead"] = why
             say(f"  [{side}] {contestant}: stopping - {why}")
             return not_run(node, why, attempt), None
         except Exception as e:  # a bug or unexpected SDK error: record it, keep the run going
-            # What the error says can be a provider's words, so the record names only its kind; the log keeps the rest.
+            # What the error says can be a provider's words, so the record names only its kind; the log adds its place.
             dead = state["dead"] = f"unexpected error ({type(e).__name__})."
             emit("attempt_end", passed=False, termination="not_run", error=dead)
-            say(f"  [{side}] {contestant}: {dead}\n{provider.hide(traceback.format_exc())}")
+            # Its kind and place only, never its words or the whole traceback (security, Dec 24 2026, L2 R2).
+            say(f"  [{side}] {contestant}: {dead} {provider.hide(error_kind(e))}")
             return not_run(node, dead, attempt), None
         public["attempt"] = op["attempt"] = attempt
         emit(

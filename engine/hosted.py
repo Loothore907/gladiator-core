@@ -36,7 +36,7 @@ import time
 from pathlib import Path
 
 from engine import assistant, blueprint, runner, session
-from engine.serve import Races, Refused
+from engine.serve import Races, Refused, json_body
 
 LINK_MINUTES = 20  # how long a download link works
 WAIT_S = 30.0  # how long one call waits for the checks: under the minute at which hosts cut a silent request
@@ -45,6 +45,17 @@ MAX_API_BODY = 16384
 PASSED_ON = ("Content-Type", "Accept", "Mcp-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID")
 PASSED_BACK = ("Content-Type", "Mcp-Session-Id", "Allow", "Cache-Control")
 CALLS = ("list_tests", "read_requirements", "check_design", "create_test", "get_result", "get_download_link")
+
+
+QUIET = ("mcp", "uvicorn", "uvicorn.error", "uvicorn.access", "sse_starlette", "starlette")
+
+
+def quiet() -> None:
+    """Nothing from the assistant connection's library or its web server reaches the runner's log."""
+    for name in QUIET:
+        logger = logging.getLogger(name)
+        logger.setLevel(logging.CRITICAL + 1)
+        logger.propagate = False
 
 
 def _packed(text: str) -> str:
@@ -194,8 +205,6 @@ class Spaces:
                 return
             import uvicorn
 
-            for noisy in ("mcp", "uvicorn", "uvicorn.error"):
-                logging.getLogger(noisy).setLevel(logging.WARNING)
             app = self._server().streamable_http_app(json_response=True, stateless_http=True)
             secret = self.inner_secret.encode()
 
@@ -210,6 +219,10 @@ class Spaces:
                 await app(scope, receive, send)
 
             config = uvicorn.Config(guarded, host="127.0.0.1", port=0, log_level="warning", access_log=False)
+            # The library and its server print a whole error, words and traceback, when a tool or a request breaks,
+            # and a warning can quote what a request sent: both logs are off, as the request log is (security,
+            # Dec 24 2026, L2 R2). Set after the server's own settings, which would set them back.
+            quiet()
             inner = uvicorn.Server(config)
             threading.Thread(target=inner.run, daemon=True).start()
             until = time.time() + 20
@@ -287,10 +300,7 @@ def _answer(spaces: Spaces, handler, method: str) -> None:
             return handler._bytes(data, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
         if path.startswith("/api/") and method == "POST":
             space = space_for(key())
-            try:
-                ask = json.loads(raw or b"{}")
-            except ValueError:
-                raise Refused(400, "That is not JSON.") from None
+            ask = json_body(raw or b"{}")
             return handler._json(200, spaces.call(space, path[5:], ask))
         if path == "/mcp" or path.startswith("/mcp/"):
             space = space_for(path[5:] or key())  # the key in the address, for a client that can send no header

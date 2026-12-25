@@ -74,7 +74,6 @@ import sys
 import tempfile
 import threading
 import time
-import traceback
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -729,10 +728,10 @@ class Races:
         for an invite outside the days it works on."""
         if self.codes is None:
             return "local"
-        who = self.who_holds(ask.get("token") or "", now)
+        who = self.who_holds(text(ask, "token"), now)
         if who:
             return self._within_its_days(who, now)
-        code = str(ask.get("code") or ask.get("invite") or "").encode()  # bytes: any alphabet compares safely
+        code = (text(ask, "code") or text(ask, "invite")).encode()  # bytes: any alphabet compares safely
         if code and any(hmac.compare_digest(code, known.encode()) for known in self.codes):
             return self._within_its_days(who_of(code.decode()), now)
         raise Refused(403, "You are not signed in for live races, or the sign-in has expired.")
@@ -800,7 +799,7 @@ class Races:
                 raise Refused(400, f"A batch is played under this runner's base conditions ({self.base_track}).")
             return self.base_track
         need = self.track_for(a, b)
-        track = ask.get("track") or need
+        track = text(ask, "track") or need
         if track not in self.tracks:
             raise Refused(400, f"Unknown conditions. This runner has: {', '.join(self.track_order)}.")
         if self.track_order.index(track) < self.track_order.index(need):
@@ -825,10 +824,10 @@ class Races:
         given = ask.get("keys")
         if not isinstance(given, dict):
             raise Refused(400, "Send the keys as an object: the provider's name, then its key.")
-        task = ask.get("task")
+        task = text(ask, "task")
         if task not in self.tasks:
             raise Refused(400, f"Unknown task. Choose one of: {', '.join(self.tasks)}.")
-        a, b = ask.get("a"), ask.get("b")
+        a, b = text(ask, "a"), text(ask, "b")
         offered = self.own_models()
         if a not in offered or b not in offered:
             raise Refused(400, "Both models must come from the list this server offers for a race with your own key.")
@@ -846,10 +845,10 @@ class Races:
             if not OWN_KEY.fullmatch(key):
                 raise Refused(400, f"That does not look like a key for {name}: it has a space or a mark no key has.")
             keys[name] = key
-        level = ask.get("difficulty") or "standard"
+        level = text(ask, "difficulty") or "standard"
         if level not in self.tasks[task]["levels"]:
             raise Refused(400, f"Difficulty must be one of: {', '.join(self.tasks[task]['levels'])}.")
-        profile = ask.get("profile") or "budget"
+        profile = text(ask, "profile") or "budget"
         if profile not in PROFILES:
             raise Refused(400, f"Profile must be one of: {', '.join(sorted(PROFILES))}.")
         return {
@@ -1110,10 +1109,10 @@ class Races:
         if ask.get("keys") is not None:  # paid for by the visitor: no sign-in, none of this server's budgets
             return self.check_own(ask)
         who = self.identify(ask)
-        task = ask.get("task")
+        task = text(ask, "task")
         if task not in self.tasks:
             raise Refused(400, f"Unknown task. Choose one of: {', '.join(self.tasks)}.")
-        a, b = ask.get("a"), ask.get("b")
+        a, b = text(ask, "a"), text(ask, "b")
         if a not in self.models or b not in self.models:
             raise Refused(400, "Both models must come from the list this server offers.")
         runs = ask.get("runs") or 1
@@ -1129,10 +1128,10 @@ class Races:
                 raise Refused(
                     402, f"The live budget for {name} models is used up. Choose models from another provider."
                 )
-        level = ask.get("difficulty") or "standard"
+        level = text(ask, "difficulty") or "standard"
         if level not in self.tasks[task]["levels"]:
             raise Refused(400, f"Difficulty must be one of: {', '.join(self.tasks[task]['levels'])}.")
-        profile = ask.get("profile") or "budget"
+        profile = text(ask, "profile") or "budget"
         if profile not in PROFILES:
             raise Refused(400, f"Profile must be one of: {', '.join(sorted(PROFILES))}.")
         early = ask.get("early_stop", True) is not False  # on unless the request turns it off
@@ -1289,6 +1288,30 @@ class Races:
             release()
 
 
+NOT_TEXT = "\x00"  # what a request sent where text belongs, when it sent a list, an object or a number
+
+
+def text(ask: dict, key: str) -> str:
+    """A value that must be text (a name, a code, a choice): as sent, "" when it is missing, or NOT_TEXT when the
+    request put a list, an object or a number there. NOT_TEXT matches nothing this server offers and is no name, so
+    each check refuses it with its own plain words, and nothing breaks on it (security, Dec 24 2026, L2 R4)."""
+    value = ask.get(key)
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else NOT_TEXT
+
+
+def json_body(raw: bytes):
+    """A request's JSON, or a plain refusal for one that is not: not JSON at all, nested deeper than Python reads, or
+    holding half a character (a lone surrogate, which no answer could be written back with)."""
+    try:
+        ask = json.loads(raw)
+        json.dumps(ask, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError):  # a character that cannot be written is a ValueError too
+        raise Refused(400, "That is not JSON.") from None
+    return ask
+
+
 def without_keys(value, keys: dict | None):
     """`value` (text, or lists and objects of it) with every key in `keys` taken out, wherever it stands."""
     if not keys:
@@ -1384,10 +1407,10 @@ class Forks:
         }
 
     def describe(self, ask: dict) -> dict:
-        text = " ".join(str(ask.get("description") or "").split())
-        if not text:
+        said = " ".join(text(ask, "description").replace(NOT_TEXT, "").split())
+        if not said:
             raise Refused(400, "Describe the flow you want to test, in a sentence or two.")
-        if len(text) > MAX_DESCRIPTION:
+        if len(said) > MAX_DESCRIPTION:
             raise Refused(400, f"Keep the description under {MAX_DESCRIPTION} characters.")
         who, reader, provider = self.who(ask), None, None
         if self.reader and who:
@@ -1406,7 +1429,7 @@ class Forks:
                     runner.say(f"  [serve] the reader could not start: {type(e).__name__}")
         talk = session.ForkSession(reader=reader, known=self.known)
         try:
-            found = talk.describe(text)
+            found = talk.describe(said)
         finally:
             if reader:
                 self.ledger.settle_small(self.read_usd, reader.spent_usd, provider)
@@ -1434,7 +1457,7 @@ class Forks:
         return out
 
     def _forkable(self, ask: dict) -> str:
-        ref = str(ask.get("ref") or "")
+        ref = text(ask, "ref")
         if ref not in {t["ref"] for t in self.tests()["tests"]}:
             raise Refused(400, "Choose one of the tests this page offers.")
         return ref
@@ -1472,7 +1495,10 @@ class Forks:
         talk, problems = self._settle(ask)
         if problems or talk.review()["broken"]:
             raise Refused(400, "Some values are not allowed. Go back and check your choices.")
-        owner, name = session.slug(ask.get("owner") or "")[:40], session.slug(ask.get("name") or "")[:40]
+        owner, name = (
+            session.slug(text(ask, "owner").replace(NOT_TEXT, ""))[:40],
+            session.slug(text(ask, "name").replace(NOT_TEXT, ""))[:40],
+        )
         if not owner or not name:
             raise Refused(400, "Give the test a name, and your name or team: each needs a letter or a digit.")
         if owner in session.RESERVED_OWNERS:
@@ -1504,7 +1530,7 @@ class Forks:
 
         def work():
             try:
-                label = " ".join(str(ask.get("name") or "").split())[:60] or None
+                label = " ".join(text(ask, "name").split())[:60] or None
                 result, archive = blueprint.fork_archive(
                     talk.pkg, talk.bp, f"{owner}/{name}", talk.values, label, self.levels, on_level
                 )
@@ -1523,7 +1549,9 @@ class Forks:
                     found = plain_problems(result.get("levels") or {}) or result["problems"]
                     job.update(state="refused", problems=found)
             except Exception as e:  # noqa: BLE001  tell the visitor; nothing was written anywhere
-                job.update(state="failed", problems=[f"{type(e).__name__}: {e}"])
+                # its kind only: an error's words can hold whatever the request sent, or a path on this machine
+                runner.say(f"  [serve] a test check failed: {error_kind(e)}")  # first: the page is told next
+                job.update(state="failed", problems=[type(e).__name__])
             finally:
                 job["seconds"] = round(time.time() - job["started"], 1)
                 self.races.busy.release()
@@ -1568,6 +1596,8 @@ STATIC = {
 # The Gladiator Bench fonts (the home page's, SIL Open Font License 1.1, licences beside them in pages/fonts/), for
 # the front page and the build page. Served from here, so neither page loads anything from anywhere else.
 FONTS = {f"/fonts/{name}": name for name in ("archivo-latin.woff2", "inter-latin.woff2", "jetbrainsmono-latin.woff2")}
+# The calls the assistant connection answers at /api/<call> (engine/hosted.py's CALLS; a test keeps the two the same).
+API_CALLS = ("list_tests", "read_requirements", "check_design", "create_test", "get_result", "get_download_link")
 # Every address this runner answers (security, Dec 24 2026, L2): the log prints one of these as it is, or a shape below,
 # and anything else as "(unknown address)". A path is whatever a caller typed, so it can carry a key (an assistant's
 # /mcp/<key>, or the same in other capitals), an invite or words meant to look like a log line of ours.
@@ -1577,8 +1607,9 @@ KNOWN_ADDRESSES = frozenset(
     + FORK_POSTS
     + tuple(STATIC)
     + tuple(FONTS)
+    + tuple(f"/api/{call}" for call in API_CALLS)  # only the calls the assistant connection answers (L2 R3)
 )
-KNOWN_SHAPES = re.compile(r"/api/[a-z_]{1,30}|/records/[0-9]{8}-[0-9]{6}-[0-9a-f]{6}(/operator)?")
+KNOWN_SHAPES = re.compile(r"/records/[0-9]{8}-[0-9]{6}-[0-9a-f]{6}(/operator)?")
 
 
 def logged_address(path: str) -> str:
@@ -1590,15 +1621,7 @@ def logged_address(path: str) -> str:
     return "(unknown address)"
 
 
-def error_kind(e: BaseException) -> str:
-    """An error's kind and where in this engine it happened, never its own words: they can hold a key, an address or
-    whatever a request sent. A file or connection error keeps its number."""
-    number = f" (errno {e.errno})" if isinstance(getattr(e, "errno", None), int) else ""
-    frames = traceback.extract_tb(e.__traceback__) if e.__traceback__ else []
-    here = Path(__file__).resolve().parent.parent
-    ours = [f for f in frames if Path(f.filename).resolve().is_relative_to(here)]
-    where = f" at {Path(ours[-1].filename).name} line {ours[-1].lineno}" if ours else ""
-    return f"{type(e).__name__}{number}{where}"
+error_kind = runner.error_kind  # an error's kind and place, never its words
 
 
 class Server(ThreadingHTTPServer):
@@ -1671,7 +1694,11 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
             command = getattr(self, "command", None)
             command = command if command in ("GET", "POST", "DELETE", "OPTIONS", "HEAD") else "?"
             path = logged_address(str(getattr(self, "path", "") or "").split("?")[0])
-            status = next((str(a) for a in args[:2] if str(a).isdigit()), "")
+            # The status is the request line's neighbour in a request's line and the first value in an error's;
+            # the request line is the caller's own text, so only the status's place is read, and only three digits.
+            at = 1 if str(fmt).startswith('"%s"') else 0
+            status = str(args[at]) if len(args) > at else ""
+            status = status if re.fullmatch(r"[0-9]{3}", status) else ""
             if path != "/fork/job":  # the page asks every second while a test is checked
                 runner.say(f"  [serve] {command} {path} {status}")
 
@@ -1684,7 +1711,7 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 
         def _json(self, status: int, value: dict):
-            data = json.dumps(value, ensure_ascii=False, default=str).encode("utf-8")
+            data = json.dumps(value, ensure_ascii=False, default=str).encode("utf-8", "replace")
             self.send_response(status)
             self._cors()
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1774,14 +1801,14 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                 self.close_connection = True  # its body is not read: it must not be taken for the next request
                 return self._json(403, {"error": "This page may not start anything on this runner."})
             try:
-                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = -1  # not a number: refused like any other length this runner does not read
                 if not 0 < length <= MAX_BODY:
                     self.close_connection = True  # its body is not read: it must not be taken for the next request
                     raise Refused(400, "Send a small JSON object.")
-                try:
-                    ask = json.loads(self.rfile.read(length))
-                except ValueError:
-                    raise Refused(400, "That is not JSON.") from None
+                ask = json_body(self.rfile.read(length))
                 if path == "/signin":  # an invite (or a session to renew) for a session token
                     return self._json(200, races.sign_in(ask))
                 if path in FORK_POSTS:
@@ -1805,9 +1832,9 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
                 except Refused as no:
                     result["refused"] = no
                 except Exception as e:  # noqa: BLE001  report it to the viewer; the ledger already counted the cap
-                    given = ask.get("keys") if isinstance(ask, dict) else None
-                    given = {k: v for k, v in given.items() if isinstance(v, str)} if isinstance(given, dict) else None
-                    result["error"] = without_keys(f"{type(e).__name__}: {e}", given)
+                    # Its kind and place only (security, Dec 24 2026, L2 R1): on a race this runner pays for no
+                    # visitor's key is in it to take out, so an error that repeated our own key would reach the viewer.
+                    result["error"] = error_kind(e)
                 finally:
                     events.put(None)
 

@@ -1991,3 +1991,20 @@ class ReportReasonTests(unittest.TestCase):
 
         body, _ = quiet(runner.run_match, suites.load(SIX), "scripted:golden", "scripted:invalid", 1.0)
         self.assertIn("## Why attempts failed", markdown.render("t", body, components.verdict(body)))
+
+
+class UnexpectedErrorLogTests(unittest.TestCase):
+    def test_an_unexpected_error_is_logged_by_its_kind_and_place_only(self):
+        """Security, Dec 24 2026, L2 R2: the whole traceback carried the error's words, which can hold a key."""
+
+        def broken(*_, **__):
+            raise RuntimeError("sk-" + "CANARY" + " in an error's words")
+
+        printed = []
+        with mock.patch.object(runner, "run_node", broken), mock.patch.object(runner, "say", printed.append):
+            body, _ = runner.run_match(suites.load(SIX), "scripted:golden", "scripted:silent", 1.0)
+        log = "\n".join(printed)
+        self.assertNotIn("CANARY", log)
+        self.assertNotIn("Traceback", log)
+        self.assertRegex(log, r"unexpected error \(RuntimeError\)\. RuntimeError at test_engine\.py line \d+")
+        self.assertNotIn("CANARY", json.dumps(body))
