@@ -511,7 +511,9 @@ class AnswerKeyTests(unittest.TestCase):
 
     def test_the_viewer_of_a_race_on_generated_worlds_is_handed_its_answer_key_with_the_record(self):
         ask = {"task": next(iter(self.races.tasks)), "a": "scripted:silent", "b": "scripted:invalid"}
-        request = urllib.request.Request(f"{self.url}/race", json.dumps(ask).encode(), {"Content-Type": "text/json"})
+        request = urllib.request.Request(
+            f"{self.url}/race", json.dumps(ask).encode(), {"Content-Type": "application/json"}
+        )
         with mock.patch("builtins.print"):
             last = urllib.request.urlopen(request, timeout=120).read().decode().strip().split("\n\n")[-1]
         self.assertTrue(last.startswith("event: record\n"))
@@ -545,14 +547,17 @@ class FrontPageTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return f"http://127.0.0.1:{server.server_address[1]}"
 
-    def test_it_points_a_person_to_the_page_that_races_here(self):
+    def test_it_points_a_person_to_the_page_with_its_races(self):
         with mock.patch("builtins.print"):
             answer = urllib.request.urlopen(self.started(page="https://ledger.example.org/") + "/")
             text = answer.read().decode()
         self.assertEqual(answer.status, 200)
         self.assertTrue(answer.headers["Content-Type"].startswith("text/html"))
         self.assertIn("race runner", text)
-        self.assertIn('<a href="https://ledger.example.org/">https://ledger.example.org/</a>', text)
+        link = '<a href="https://ledger.example.org/">https://ledger.example.org/</a>'
+        self.assertIn(f"Finished races run here are on record at {link}.", text)
+        # it never says a visitor can start one there: this runner may take no visitor's key at all
+        self.assertNotIn("started from", text)
         # the Gladiator Bench top bar: the brand and Home go back to gladiatorbench.com, and Ledger is one step away
         self.assertIn('<a class="brand" href="https://gladiatorbench.com/">', text)
         self.assertIn('<a href="https://gladiatorbench.com/">Home</a>', text)
@@ -579,7 +584,7 @@ class FrontPageTests(unittest.TestCase):
         with mock.patch("builtins.print"):
             text = urllib.request.urlopen(self.started() + "/").read().decode()
         self.assertIn(serve.LEDGER_HOWTO, text)
-        self.assertNotIn("Races on this runner are started from", text)
+        self.assertNotIn("Finished races run here are on record at", text)
 
     def test_every_other_unknown_address_is_still_not_found(self):
         with mock.patch("builtins.print"):
@@ -657,7 +662,9 @@ class HttpTests(unittest.TestCase):
         with mock.patch.object(self.server.RequestHandlerClass, "timeout", 0.3), mock.patch("builtins.print"):
             quiet = socket.create_connection(self.server.server_address, timeout=5)
             try:
-                quiet.sendall(b"POST /signin HTTP/1.1\r\nHost: x\r\nContent-Length: 50\r\n\r\n{")  # and no more
+                quiet.sendall(
+                    b"POST /signin HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{"
+                )  # and no more
                 quiet.settimeout(5)
                 self.assertEqual(quiet.recv(1024), b"")  # closed by the server, not held open
             finally:
@@ -893,7 +900,10 @@ class HttpTests(unittest.TestCase):
                 self.assertEqual(races.results, [])  # nothing was run
                 self.assertFalse(list((Path(tmp.name) / "runs").glob("*/record.json")))
                 # a page served from this machine, and a program (which names no page), are served
-                for headers in ({"Content-Type": "application/json", "Origin": "http://localhost:8000"}, {}):
+                for headers in (
+                    {"Content-Type": "application/json", "Origin": "http://localhost:8000"},
+                    {"Content-Type": "application/json"},
+                ):
                     reply = post(headers)
                     self.assertEqual(reply.status, 200)
                     self.assertIn("event: record", reply.read().decode())
@@ -974,7 +984,9 @@ class VisitorKeyTests(unittest.TestCase):
 
     def test_a_race_is_played_with_the_visitors_key_and_none_of_the_servers_money_moves(self):
         offered = json.load(urllib.request.urlopen(f"{self.url}/options"))["own_keys"]
-        self.assertEqual(offered, {"models": MODELS, "cap_usd_per_race": 0.2, "per_hour": 3, "places": 1})
+        self.assertEqual(
+            offered, {"models": MODELS, "cap_usd_per_race": 0.2, "per_hour": 3, "per_key_hour": 6, "places": 1}
+        )
         before = json.loads(json.dumps(self.races.ledger.state))
         handed = []
         real = serve.providers.create
@@ -1040,8 +1052,10 @@ class VisitorKeyTests(unittest.TestCase):
         self.assertEqual(self.races.ledger.state["spent_usd"], 0.0)
         self.assertFalse(self.races.busy.locked())  # the next race can start
         self.assertNotIn(self.KEY, self.everything_written())
-        # a refused key is counted like a race, so the server is no place to try keys out
+        # a refused key is counted against its own address, so the server is no place to try keys out
         self.assertEqual(sum(len(v) for v in self.races.own_started.values()), 1)
+        # ... and against nobody else: the hour all visitors share counts only races whose keys were accepted
+        self.assertEqual(self.races.own_accepted, [])
 
     def test_why_a_key_was_refused_is_said_without_the_providers_own_words(self):
         from providers.base import KeyRefused, Provider, hide_key, refusal
@@ -1082,24 +1096,38 @@ class VisitorKeyTests(unittest.TestCase):
         untouched = f"content_sha256 c6373a0385f6f00aa9{self.KEY[-4:]} order ORD-{self.KEY[-4:]}"
         self.assertEqual(hide_key(untouched, self.KEY), untouched)  # a hash that ends the same way is not a key
 
-    def test_what_a_provider_says_in_the_middle_of_a_race_reaches_no_record_stream_or_log_with_the_key_in_it(self):
+    def test_what_a_provider_says_in_the_middle_of_a_race_reaches_no_record_stream_or_log(self):
+        # Security review M1 (open Ledger design): a provider's message can name the visitor's account (an OpenAI
+        # organisation id) as well as repeat part of the key. Only the provider, the kind and the status are kept.
         from providers.base import FatalProviderError
         from providers.scripted import ScriptedProvider
 
-        echoed = f"openai AuthenticationError: Incorrect API key provided: {self.KEY[:8]}******{self.KEY[-4:]}."
+        echoed = (
+            f"openai AuthenticationError: Incorrect API key provided: {self.KEY[:8]}******{self.KEY[-4:]} "
+            "for organization org-Visitor0rgId42."
+        )
 
-        def refuse(provider, *_, **__):
-            raise FatalProviderError(echoed)
+        real = ScriptedProvider.open_chat
+        refusing = {"silent"}  # one side refused, so the race still played and is filed (a race neither side
+        # played is not filed at all: NeverPlayedTests), and then both, which is told to its viewer only
+
+        def refuse(provider, *args, **kwargs):
+            if provider.model in refusing:
+                raise FatalProviderError(echoed)
+            return real(provider, *args, **kwargs)
 
         with mock.patch.object(ScriptedProvider, "open_chat", refuse), mock.patch("builtins.print") as printed:
             sent = self.post(self.ask()).read().decode()
+            refusing.add("golden")
+            told = self.post(self.ask()).read().decode()
         said = " ".join(str(part) for call in printed.call_args_list for part in call.args)
         filed = self.everything_written()
         self.assertIn("not_run", sent)
-        for where, text in (("stream", sent), ("files", filed), ("log", said)):
-            self.assertIn("(part of the key)", text, where)
-            self.assertNotIn(self.KEY[:8], text, where)
-            self.assertNotIn(f"*{self.KEY[-4:]}", text, where)
+        self.assertIn("event: failed", told)
+        for where, text in (("stream", sent), ("files", filed), ("log", said), ("told", told)):
+            self.assertIn("scripted failed the call (FatalProviderError).", text, where)
+            for leak in ("org-Visitor0rgId42", "Incorrect API key", self.KEY[:8], f"*{self.KEY[-4:]}"):
+                self.assertNotIn(leak, text, where)
 
     def test_a_record_that_still_names_a_key_is_never_filed(self):
         real = serve.runner.run_match
@@ -1150,13 +1178,143 @@ class VisitorKeyTests(unittest.TestCase):
         self.assertIn("3 races an hour", no.exception.reason)
         self.races.admit_own("203.0.113.9", now=1100.0)  # another visitor is not held up by the first
         self.races.admit_own("203.0.113.5", now=1000.0 + 3601)  # and an hour later the first may again
-        with TemporaryDirectory() as tmp:  # all visitors together have a limit too
+        with TemporaryDirectory() as tmp:  # all visitors together have a limit too, counted once keys are accepted
             small = make(tmp, own_keys=True, own_per_hour=5, own_per_hour_all=2)
-            small.admit_own("a", now=1.0)
-            small.admit_own("b", now=2.0)
+            for n, who in enumerate("ab"):
+                small.admit_own(who, now=1.0 + n)
+                small.count_own(now=1.0 + n)
             with self.assertRaises(serve.Refused) as full:
-                small.admit_own("c", now=3.0)
+                small.admit_own("c", now=3.0)  # refused before it is counted or any provider is asked
             self.assertEqual(full.exception.status, 429)
+            self.assertNotIn("c", small.own_started)
+            with self.assertRaises(serve.Refused) as late:
+                small.count_own(now=3.0)  # and one whose keys were being checked as the hour filled
+            self.assertEqual(late.exception.status, 429)
+            small.admit_own("c", now=3601.5)  # an hour after the first of the two, there is room for one
+            small.count_own(now=3601.5)
+            self.assertEqual(small.own_accepted, [2.0, 3601.5])
+
+    def test_requests_with_keys_no_provider_accepts_do_not_use_up_the_hour_all_visitors_share(self):
+        from providers.base import KeyRefused
+        from providers.scripted import ScriptedProvider
+
+        with TemporaryDirectory() as tmp:
+            races = make(tmp, own_keys=True, own_per_hour=2, own_per_hour_all=3)
+            ask = self.ask()
+            no = KeyRefused("scripted", "scripted did not accept this key (AuthenticationError, HTTP 401).")
+            with mock.patch.object(ScriptedProvider, "check_key", side_effect=no), mock.patch("builtins.print"):
+                # many addresses, each sending keys that are refused until its own hour is used
+                for n in range(20):
+                    for _ in range(2):
+                        with self.assertRaises(serve.Refused) as refused:
+                            races.run(ask, lambda e: None, f"198.51.100.{n}")
+                        self.assertEqual(refused.exception.status, 403)
+                    with self.assertRaises(serve.Refused) as spent:
+                        races.run(ask, lambda e: None, f"198.51.100.{n}")
+                    self.assertEqual(spent.exception.status, 429)  # that address has used its own hour
+            self.assertEqual(races.own_accepted, [])  # none of it was a race
+            # a visitor with a key that is accepted is not held up by any of it
+            with mock.patch("builtins.print"):
+                sealed, _ = races.run(ask, lambda e: None, "203.0.113.7")
+            self.assertTrue(sealed["body"]["own_keys"])
+            self.assertEqual(len(races.own_accepted), 1)
+
+    def test_one_key_starts_so_many_races_an_hour_from_however_many_addresses_and_is_never_kept(self):
+        import hashlib
+
+        said = []
+        with (
+            TemporaryDirectory() as tmp,
+            mock.patch("builtins.print", lambda *a, **k: said.append(" ".join(map(str, a)))),
+        ):
+            races = make(tmp, own_keys=True, own_per_hour=12, own_per_key=2)
+            self.assertEqual(serve.OWN_PER_KEY, 6)  # the default, beside the 12 an address and 120 for everyone
+            for client in ("198.51.100.1", "203.0.113.9"):
+                sealed, _ = races.run(self.ask(), lambda e: None, client)
+                self.assertTrue(sealed["body"]["own_keys"])
+            with self.assertRaises(serve.Refused) as no:  # a third address, even a whole /64, is the same key
+                races.run(self.ask(), lambda e: None, "2001:db8:9::1")
+            self.assertEqual(no.exception.status, 429)
+            self.assertIn("2 races an hour with any one key", no.exception.reason)
+            self.assertNotIn(self.KEY, no.exception.reason)
+            other = self.KEY.replace("tail", "two0")  # another key is not held up by the first
+            races.run(self.ask(keys={"scripted": other}), lambda e: None, "2001:db8:9::1")
+            self.assertEqual(len(races.own_accepted), 3)
+            # counted by a mark of the key, never the key, and not a plain hash anyone holding the key could match
+            self.assertEqual(sorted(len(v) for v in races.own_by_key.values()), [1, 2])
+            self.assertEqual(set(races.own_by_key), {races.key_mark(self.KEY), races.key_mark(other)})
+            self.assertNotIn(hashlib.sha256(self.KEY.encode()).hexdigest(), races.own_by_key)
+            with TemporaryDirectory() as again:  # a server started afresh marks the same key differently
+                self.assertNotEqual(make(again, own_keys=True).key_mark(self.KEY), races.key_mark(self.KEY))
+            for kept in (repr(races.own_by_key), repr(races.own_started), "\n".join(said)):
+                self.assertNotIn(self.KEY, kept)
+            written = "".join(p.read_text(encoding="utf-8") for p in Path(tmp).rglob("*") if p.is_file())
+            self.assertNotIn(self.KEY, written)
+            for mark in races.own_by_key:  # nor is the mark written or logged anywhere
+                self.assertNotIn(mark, written)
+                self.assertNotIn(mark, "\n".join(said))
+
+    def test_a_limit_below_one_race_an_hour_is_refused_when_the_server_starts(self):
+        for flag, option in (("--own-keys-per-key", "own_per_key"), ("--own-keys-per-hour", "own_per_hour")):
+            for value in (0, -1):
+                with TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as no:
+                    make(tmp, own_keys=True, **{option: value})
+                self.assertIn(f"{flag} must be at least 1 (got {value})", str(no.exception))
+        with TemporaryDirectory() as tmp, mock.patch("builtins.print"):  # one is the least, and it works
+            races = make(tmp, own_keys=True, own_per_hour=1, own_per_key=1)
+            races.run(self.ask(), lambda e: None, "198.51.100.1")
+            with self.assertRaises(serve.Refused) as no:
+                races.run(self.ask(), lambda e: None, "198.51.100.2")
+            self.assertEqual(no.exception.status, 429)
+
+    def test_a_key_whose_hour_is_full_is_refused_before_any_provider_is_asked_or_the_address_counted(self):
+        from providers.scripted import ScriptedProvider
+
+        with TemporaryDirectory() as tmp, mock.patch("builtins.print"):
+            races = make(tmp, own_keys=True, own_per_hour=12, own_per_key=1)
+            races.run(self.ask(), lambda e: None, "198.51.100.1")
+            with mock.patch.object(ScriptedProvider, "check_key", side_effect=AssertionError("asked")):
+                with self.assertRaises(serve.Refused) as no:
+                    races.run(self.ask(), lambda e: None, "198.51.100.2")
+            self.assertEqual(no.exception.status, 429)
+            self.assertNotIn("198.51.100.2", races.own_started)
+            self.assertEqual(len(races.own_accepted), 1)
+
+    def test_the_key_hour_is_checked_and_counted_in_one_step_and_rolls_by_the_hour(self):
+        races = make(self.tmp.name + "/locked", own_keys=True, own_per_key=6)
+        keys = {"scripted": self.KEY}
+        ready = threading.Barrier(50)
+        refused = []
+
+        def go():
+            ready.wait(10)
+            try:
+                races.count_own(now=1000.0, keys=keys)
+            except serve.Refused as no:
+                refused.append(no.status)
+
+        threads = [threading.Thread(target=go) for _ in range(50)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        self.assertEqual(len(races.own_by_key[races.key_mark(self.KEY)]), 6)
+        self.assertEqual(refused, [429] * 44)
+        self.assertEqual(len(races.own_accepted), 6)  # a race the key's hour refused takes no shared slot either
+
+        rolling = make(self.tmp.name + "/rolling", own_keys=True, own_per_key=6)
+        for n in range(6):
+            rolling.count_own(now=1000.0 + n, keys=keys)
+        with self.assertRaises(serve.Refused) as full:
+            rolling.count_own(now=1006.0, keys=keys)
+        self.assertIn("about 60 minute(s)", full.exception.reason)
+        rolling.count_own(now=4600.0, keys=keys)  # an hour after the first, there is room for one
+        with self.assertRaises(serve.Refused):
+            rolling.count_own(now=4600.5, keys=keys)
+        rolling.count_own(now=4601.0, keys=keys)  # and for the next as the second leaves the hour
+        self.assertEqual(
+            rolling.own_by_key[rolling.key_mark(self.KEY)], [1002.0, 1003.0, 1004.0, 1005.0, 4600.0, 4601.0]
+        )
 
     def test_a_visitor_is_told_apart_by_the_header_the_server_was_told_to_trust_and_by_no_other(self):
         with mock.patch("builtins.print"):
@@ -1169,6 +1327,7 @@ class VisitorKeyTests(unittest.TestCase):
             # named: each visitor behind the proxy has a count of their own
             self.races.client_header = "Fly-Client-IP"
             self.races.own_started.clear()
+            self.races.own_by_key.clear()  # one key is sent throughout: its own hour is another test's
             for _ in range(3):
                 self.post(self.ask(), {"Fly-Client-IP": "198.51.100.1"}).read()
             self.assertEqual(self.refused(self.ask(), {"Fly-Client-IP": "198.51.100.1"})[0], 429)
@@ -1224,12 +1383,12 @@ PLACED = {MODELS[0]: "small-tier", MODELS[1]: "mid-tier", MODELS[2]: "mid-tier",
 FOUR = [*MODELS, "scripted:outage"]
 
 
-def tiered(folder, tracks=((MID, 1.0),), max_usd=0.4, **more):
+def tiered(folder, tracks=((MID, 1.0),), max_usd=0.4, base=SMALL, **more):
     """A runner on the four workflow tests under the small budget, with the mid-tier one beside it."""
     ledger = serve.Ledger(Path(folder) / "ledger.json", 5.0, 10)
     with mock.patch.object(serve, "load_placement", return_value=dict(PLACED)):
         return serve.Races(
-            SMALL, FOUR, ledger, max_usd, None, set(), runs_dir=Path(folder) / "runs", tracks=list(tracks), **more
+            base, FOUR, ledger, max_usd, None, set(), runs_dir=Path(folder) / "runs", tracks=list(tracks), **more
         )
 
 
@@ -1409,6 +1568,134 @@ class OwnKeyLaneTests(unittest.TestCase):
         self.assertEqual((health["busy"], health["own"]["running"]), (False, 1))
         self.go.set()
         first["thread"].join(30)
+
+    def test_the_hour_all_visitors_share_counts_a_race_only_once_it_starts(self):
+        races, ask = self.lane(own_parallel=1, own_wait_s=0.5)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        self.assertEqual(len(races.own_accepted), 1)  # the race that started is counted
+        # one viewer leaves the line, another waits longer than this runner waits: neither ever started
+        gone = threading.Event()
+        left = self.start(races, ask, "203.0.113.2", gone)
+        self.until(lambda: self.queued(left))
+        self.assertEqual(len(races.own_accepted), 1)  # waiting in line is not counted
+        gone.set()
+        left["thread"].join(10)
+        self.assertIn("left the line", left["refused"].reason)
+        late = self.start(races, ask, "203.0.113.3")
+        late["thread"].join(10)
+        self.assertIn("No place for a race with your own key came free", late["refused"].reason)
+        self.assertEqual(len(races.own_accepted), 1)  # neither took a slot of the shared hour
+        self.assertEqual(sum(len(v) for v in races.own_started.values()), 3)  # each still counts for its address
+        self.go.set()
+        first["thread"].join(30)
+        races.run(dict(ask), lambda event: None, "203.0.113.2")  # the one who left may race, and is counted
+        self.assertEqual(len(races.own_accepted), 2)
+
+    def test_a_race_that_waited_is_refused_at_its_start_if_the_shared_hour_filled_meanwhile(self):
+        races, ask = self.lane(own_parallel=1, own_per_hour_all=2)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        # two more are let into the line: one start of the two the hour takes is left, and waiting is not a start
+        second = self.start(races, ask, "203.0.113.2")
+        self.until(lambda: self.queued(second))
+        third = self.start(races, ask, "203.0.113.3")
+        self.until(lambda: self.queued(third))
+        self.assertEqual(len(races.own_accepted), 1)
+        self.go.set()  # the first ends, the second starts and fills the hour, the third's turn comes too late
+        for out in (first, second, third):
+            out["thread"].join(30)
+        self.assertIn("sealed", first)
+        self.assertIn("sealed", second, second.get("refused"))
+        self.assertEqual(third["refused"].status, 429)
+        self.assertEqual(third["refused"].reason, serve.Races.OWN_HOUR_FULL)
+        self.assertEqual(len(races.own_accepted), 2)  # never more than the hour takes
+        self.assertEqual(races.health()["own"], {"places": 1, "running": 0, "waiting": 0})  # its place given back
+        self.assertEqual(races.own_here, set())
+        self.assertEqual(len(list((Path(self.tmp.name) / "runs").glob("*/record.json"))), 2)
+        with self.assertRaises(serve.Refused) as full:  # while the hour is full, nobody new is let into the line
+            races.run(dict(ask), lambda event: self.fail(f"told {event}"), "203.0.113.4")
+        self.assertEqual(full.exception.status, 429)
+
+    def test_the_shared_hour_never_takes_more_than_its_number_however_many_start_at_once(self):
+        races, _ = self.lane()
+        self.assertEqual(races.own_per_hour_all, 120)
+        ready = threading.Barrier(200)
+        refused = []
+
+        def go():
+            ready.wait(10)
+            try:
+                races.count_own(now=1000.0)
+            except serve.Refused as no:
+                refused.append(no.status)
+
+        threads = [threading.Thread(target=go) for _ in range(200)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        self.assertEqual(len(races.own_accepted), 120)
+        self.assertEqual(refused, [429] * 80)
+
+    def test_a_key_is_counted_only_once_its_race_starts(self):
+        races, ask = self.lane(own_parallel=1, own_per_key=1)
+        first = self.start(races, ask, "203.0.113.1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        waiting_ask = dict(ask, keys={"scripted": self.KEY.replace("tail", "wait")})
+        gone = threading.Event()
+        left = self.start(races, waiting_ask, "203.0.113.2", gone)
+        self.until(lambda: self.queued(left))
+        gone.set()
+        left["thread"].join(10)
+        self.assertIn("left the line", left["refused"].reason)
+        self.assertEqual(list(races.own_by_key), [races.key_mark(self.KEY)])  # the key that left used nothing
+        self.go.set()
+        first["thread"].join(30)
+        races.run(dict(waiting_ask), lambda event: None, "203.0.113.2")  # its one race this hour is still there
+        self.assertEqual(len(races.own_by_key[races.key_mark(waiting_ask["keys"]["scripted"])]), 1)
+
+    def test_an_ipv6_visitor_counts_as_their_whole_64_and_an_ipv4_one_as_their_address(self):
+        visitor = serve.Races.visitor
+        self.assertEqual(visitor("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64")
+        self.assertEqual(visitor("2001:db8:1:2:ffff:ffff:ffff:ffff"), "2001:db8:1:2::/64")
+        self.assertEqual(visitor("2001:DB8:1:2::9"), "2001:db8:1:2::/64")
+        self.assertEqual(visitor("fe80::1%eth0"), "fe80::/64")
+        self.assertNotEqual(visitor("2001:db8:1:3::1"), visitor("2001:db8:1:2::1"))
+        self.assertEqual(visitor("203.0.113.5"), "203.0.113.5")
+        self.assertEqual(visitor("::ffff:203.0.113.5"), "203.0.113.5")  # IPv4 written as IPv6 is IPv4
+        self.assertEqual(
+            (visitor(None), visitor(""), visitor("not-an-address")), ("unknown", "unknown", "not-an-address")
+        )
+
+        races, ask = self.lane()  # five races an hour for one visitor
+        for n in range(5):  # five addresses of one /64 use up that /64's hour together
+            races.admit_own(f"2001:db8:1:2::{n + 1}", now=1000.0)
+        with self.assertRaises(serve.Refused) as no:
+            races.admit_own("2001:db8:1:2:dead:beef:0:1", now=1000.0)
+        self.assertEqual(no.exception.status, 429)
+        self.assertIn("5 races an hour", no.exception.reason)
+        races.admit_own("2001:db8:1:3::1", now=1000.0)  # the next /64 is another visitor
+        self.assertEqual(len(races.own_started["2001:db8:1:2::/64"]), 5)
+        self.assertEqual(len(races.own_started["2001:db8:1:3::/64"]), 1)
+        races.admit_own("::ffff:203.0.113.5", now=1000.0)
+        races.admit_own("203.0.113.5", now=1000.0)
+        self.assertEqual(len(races.own_started["203.0.113.5"]), 2)
+
+    def test_two_addresses_of_one_64_have_one_race_running_or_waiting_between_them(self):
+        races, ask = self.lane(own_parallel=2)
+        first = self.start(races, ask, "2001:db8:1:2::1")
+        self.assertTrue(self.inside.acquire(timeout=10))
+        with self.assertRaises(serve.Refused) as no:
+            races.run(dict(ask), lambda event: None, "2001:db8:1:2::2")
+        self.assertEqual(no.exception.status, 409)
+        self.assertIn("already have a race", no.exception.reason)
+        other = self.start(races, ask, "2001:db8:1:3::1")  # another /64 takes the second place
+        self.assertTrue(self.inside.acquire(timeout=10))
+        self.go.set()
+        for out in (first, other):
+            out["thread"].join(30)
+            self.assertIn("sealed", out, out.get("refused"))
 
 
 class ConditionsTests(unittest.TestCase):
@@ -1827,3 +2114,308 @@ class OddBodyTests(unittest.TestCase):
         self.assertEqual(len(broke), 1, self.printed[-5:])  # and the runner's log says where, for whoever mends it
         self.assertRegex(broke[0], r"^  \[serve\] a race broke: RuntimeError at test_serve\.py line \d+$")
         self.assertNotIn("CANARY", "\n".join(self.printed))
+
+
+LIBRARY_SMALL = str(Path(__file__).resolve().parent.parent / "suites" / "library_small.yaml")
+LIBRARY_MID = str(Path(__file__).resolve().parent.parent / "suites" / "library_mid.yaml")
+NEW_IN_LIBRARY = ("refund-reconciliation", "job-queue-recovery", "refund-queue-accounts")
+
+
+class LibraryTests(unittest.TestCase):
+    """The whole workflow library on a race runner (suites/library_small.yaml, library_mid.yaml): every test that
+    generates a fresh world for each attempt can be raced, under the same conditions as the calibration suites."""
+
+    def runner(self, folder):
+        return tiered(folder, tracks=((LIBRARY_MID, 1.0),), own_keys=True, base=LIBRARY_SMALL)
+
+    def test_the_library_suites_are_the_calibration_suites_plus_the_other_workflow_tests(self):
+        import yaml
+
+        from engine import packages
+
+        for library, calibration in ((LIBRARY_SMALL, SMALL), (LIBRARY_MID, MID)):
+            lib, cal = (yaml.safe_load(Path(p).read_text(encoding="utf-8")) for p in (library, calibration))
+            # the same conditions: their name (which placement uses), defaults and scoring, so a race from either
+            # is pooled with one from the other
+            for key in ("suite", "defaults", "success"):
+                self.assertEqual(lib[key], cal[key], key)
+            # the calibration suite's tests first, in the same versions, then the rest of the workflow library
+            self.assertEqual(lib["nodes"][: len(cal["nodes"])], cal["nodes"])
+            self.assertEqual([n["id"] for n in lib["nodes"]][len(cal["nodes"]) :], list(NEW_IN_LIBRARY))
+            # and nothing but generated tests: a fixed test never runs through a visitor's key
+            for node in lib["nodes"]:
+                manifest = packages.resolve(node["challenge"]).manifest
+                self.assertEqual(manifest.get("instances"), "generator", node["challenge"])
+
+    def test_every_library_test_is_offered_at_a_level_it_has(self):
+        with TemporaryDirectory() as tmp:
+            races = self.runner(tmp)
+            offered = {t["id"]: t for t in races.options()["tasks"]}
+            self.assertEqual(len(offered), 7)
+            self.assertEqual([t["id"] for t in races.options()["tracks"]], ["small-tier", "mid-tier"])
+            # made only for hard play: raced at its own easiest level, and asked for with no level, given that one
+            self.assertEqual(offered["refund-reconciliation"]["levels"], ["hard"])
+            ask = {"task": "refund-reconciliation", "a": MODELS[1], "b": MODELS[2]}
+            self.assertEqual(races.check(ask)["difficulty"], "hard")
+            with self.assertRaises(serve.Refused) as no:
+                races.check({**ask, "difficulty": "standard"})
+            self.assertIn("hard", no.exception.reason)
+            # the rest keep easy and standard, and standard is still what an unnamed level means
+            for task in ("refund-queue", "job-queue-recovery", "refund-queue-accounts"):
+                self.assertEqual(offered[task]["levels"], ["easy", "standard"], task)
+                self.assertEqual(races.check({**ask, "task": task})["difficulty"], "standard")
+
+    def test_live_levels(self):
+        self.assertEqual(serve.live_levels(["easy", "standard", "hard", "expert"]), ["easy", "standard"])
+        self.assertEqual(serve.live_levels(["standard", "expert"]), ["standard"])
+        self.assertEqual(serve.live_levels(["expert", "hard"]), ["hard"])
+        self.assertEqual(serve.live_levels([]), ["standard"])
+        self.assertEqual(serve.default_level(["hard"]), "hard")
+        self.assertEqual(serve.default_level(["easy", "standard"]), "standard")
+
+    def test_a_race_on_each_new_test_is_played_and_sealed_under_its_conditions(self):
+        with TemporaryDirectory() as tmp:
+            races = self.runner(tmp)
+            for task in NEW_IN_LIBRARY:
+                with mock.patch("builtins.print"):
+                    sealed, _ = races.run({"task": task, "a": MODELS[1], "b": MODELS[2]}, lambda event: None)
+                body = sealed["body"]
+                self.assertEqual(body["suite"]["order"], [task])
+                self.assertIn("library_mid.yaml", body["suite"]["path"])  # the pair needs the larger budget
+                self.assertEqual(body["settings"]["defaults"]["attempt_budget_usd"], 0.4)
+                level = "hard" if task == "refund-reconciliation" else "standard"
+                self.assertEqual(body["settings"]["defaults"]["difficulty"], level)
+
+
+class CrossSiteTests(unittest.TestCase):
+    """Only the pages a runner allows may start anything on it from a browser, and only with JSON (security review
+    N1). A browser sends a plain form or text POST from any page without asking first, and the visitor's own address
+    goes with it, so another site could otherwise start own-key races from each of its visitors' browsers. Both
+    refusals come before the body is read, so before any key is looked at."""
+
+    KEY = "sk-proj-Vis1torKeyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789tail"
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        # a hosted runner: invites of its own, own-key races beside them, its own address, one page allowed
+        self.races = make(self.tmp.name, codes={"judge-1"}, own_keys=True, own_per_hour=12)
+        self.server = serve.serve(self.races, "127.0.0.1", 0, public_url="https://race.example.org")
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.ask = {
+            "task": next(iter(self.races.tasks)),
+            "a": MODELS[0],
+            "b": MODELS[1],
+            "keys": {"scripted": self.KEY},
+        }
+
+    def post(self, headers, path="/race", body=None):
+        data = json.dumps(self.ask if body is None else body).encode()
+        return urllib.request.urlopen(urllib.request.Request(self.url + path, data, headers), timeout=60)
+
+    def refused(self, headers, path="/race", body=None):
+        with self.assertRaises(urllib.error.HTTPError) as no:
+            self.post(headers, path, body)
+        if headers.get("Origin") != "https://page.example":  # the allowed page may read its refusal; no other
+            self.assertNotIn("Access-Control-Allow-Origin", no.exception.headers)
+        return no.exception.code, json.load(no.exception)["error"]
+
+    def nothing_was_touched(self):
+        self.assertEqual(self.races.own_started, {})  # not even counted against an address
+        self.assertEqual(self.races.own_accepted, [])
+        self.assertEqual(self.races.results, [])
+        self.assertFalse(list((Path(self.tmp.name) / "runs").glob("*")))
+
+    def test_another_site_is_refused_before_any_key_is_read_invites_or_not(self):
+        from providers.scripted import ScriptedProvider
+
+        with mock.patch.object(ScriptedProvider, "check_key") as checked, mock.patch("builtins.print"):
+            for page in ("https://evil.example", "https://race.example.org.evil.example", "null", ""):
+                for path in ("/race", "/signin"):
+                    status, error = self.refused({"Content-Type": "application/json", "Origin": page}, path)
+                    self.assertEqual(status, 403, (page, path))
+                    self.assertIn("may not start anything", error)
+            checked.assert_not_called()
+        self.nothing_was_touched()
+
+    def test_anything_but_json_is_refused_before_any_key_is_read(self):
+        from providers.scripted import ScriptedProvider
+
+        plain = ("text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded", "multipart/form-data")
+        with mock.patch.object(ScriptedProvider, "check_key") as checked, mock.patch("builtins.print"):
+            for kind in (*plain, "text/json", "application/jsonp"):
+                for origin in ("https://page.example", None):  # from the allowed page, or from a program
+                    headers = {k: v for k, v in (("Content-Type", kind), ("Origin", origin)) if v is not None}
+                    status, error = self.refused(headers)
+                    self.assertEqual(status, 415, (kind, origin))
+                    self.assertIn("application/json", error)
+            # and a body with no type at all (urllib would name it a form, so this one is sent by hand)
+            import http.client
+
+            connection = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=10)
+            try:
+                connection.putrequest("POST", "/race", skip_accept_encoding=True)
+                body = json.dumps(self.ask).encode()
+                connection.putheader("Content-Length", str(len(body)))
+                connection.endheaders(body)
+                self.assertEqual(connection.getresponse().status, 415)
+            finally:
+                connection.close()
+            checked.assert_not_called()
+        self.nothing_was_touched()
+
+    def test_the_allowed_page_and_a_program_race_with_json_as_before(self):
+        with mock.patch("builtins.print"):
+            for headers in (
+                {"Content-Type": "application/json", "Origin": "https://page.example"},
+                {"Content-Type": "application/json; charset=utf-8"},  # a program names no page
+            ):
+                reply = self.post(headers)
+                self.assertEqual(reply.status, 200)
+                self.assertIn("event: record", reply.read().decode())
+                if "Origin" in headers:
+                    self.assertEqual(reply.headers["Access-Control-Allow-Origin"], "https://page.example")
+        self.assertEqual(len(self.races.results), 2)
+
+    def test_the_runners_own_pages_may_sign_in_and_no_other_page_is_told_yes(self):
+        with mock.patch("builtins.print"):
+            token = json.load(
+                self.post(
+                    {"Content-Type": "application/json", "Origin": "https://race.example.org"},
+                    "/signin",
+                    {"invite": "judge-1"},
+                )
+            )["token"]
+        self.assertTrue(token)
+        # the preflight a browser makes before a JSON POST from another page: only the allowed page is told yes
+        for page, allowed in (("https://page.example", True), ("https://evil.example", False)):
+            request = urllib.request.Request(self.url + "/race", method="OPTIONS", headers={"Origin": page})
+            reply = urllib.request.urlopen(request, timeout=10)
+            self.assertEqual(reply.headers.get("Access-Control-Allow-Origin") == page, allowed, page)
+
+    def test_a_public_url_that_is_not_an_address_stops_the_start(self):
+        with self.assertRaises(SystemExit):
+            serve.serve(self.races, "127.0.0.1", 0, public_url="race.example.org")
+
+
+class NeverPlayedTests(unittest.TestCase):
+    """A race with a visitor's own key in which no model was ever answered (a key with no credit, say) is evidence of
+    nothing (security review N2). It is not filed, listed or announced, and its place in the hour all visitors share
+    is given back; its address and its key stay counted, so nobody can retry it endlessly."""
+
+    KEY = "sk-proj-Vis1torKeyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789tail"
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.races = make(
+            self.tmp.name, codes={"judge-1"}, own_keys=True, own_per_hour=12, after_race="owner/ledger/import.yml"
+        )
+        self.ask = {
+            "task": next(iter(self.races.tasks)),
+            "a": MODELS[0],
+            "b": MODELS[1],
+            "keys": {"scripted": self.KEY},
+        }
+        printing = mock.patch("builtins.print")
+        printing.start()
+        self.addCleanup(printing.stop)
+        announcing = mock.patch.object(serve.Races, "announce_filed", return_value=True)
+        self.announced = announcing.start()
+        self.addCleanup(announcing.stop)
+
+    def broke(self, models):
+        """The scripted provider, but every chat for these models fails before its first answer: out of credit."""
+        from providers.base import FatalProviderError
+        from providers.scripted import ScriptedProvider
+
+        real = ScriptedProvider.open_chat
+
+        def open_chat(provider, *args, **kwargs):
+            if provider.model in models:
+                raise FatalProviderError.out_of_credit("scripted", 402)  # as the real providers raise it
+            return real(provider, *args, **kwargs)
+
+        return mock.patch.object(ScriptedProvider, "open_chat", open_chat)
+
+    def run_once(self, client="203.0.113.7"):
+        events = []
+        try:
+            return self.races.run(dict(self.ask), events.append, client)[0], events
+        except serve.Refused as no:
+            return no, events
+
+    def filed(self):
+        return list((Path(self.tmp.name) / "runs").glob("*"))
+
+    def test_a_race_no_model_was_answered_in_leaves_no_record_and_frees_its_shared_place(self):
+        with self.broke({"golden", "silent"}):
+            refused, events = self.run_once()
+        self.assertIsInstance(refused, serve.Refused)
+        self.assertIn("did not play", refused.reason)
+        self.assertIn("not added to the public record", refused.reason)
+        self.assertIn("out of credit", refused.reason)  # the plain reason, never the provider's own words
+        self.assertNotIn(self.KEY, refused.reason)
+        self.assertTrue(any(e.get("event") == "attempt_end" for e in events))  # the viewer saw it try
+        self.assertEqual(self.filed(), [])
+        self.assertEqual(self.races.results, [])
+        self.announced.assert_not_called()
+        self.assertEqual(self.races.own_accepted, [])  # the shared hour has its place back
+        # ... but the address and the key are still counted, so one visitor or one key cannot try again and again
+        self.assertEqual(sum(len(v) for v in self.races.own_started.values()), 1)
+        self.assertEqual(sum(len(v) for v in self.races.own_by_key.values()), 1)
+        self.assertEqual(self.races.ledger.state["spent_usd"], 0.0)
+
+    def test_over_http_the_viewer_is_told_why_and_nothing_is_listed(self):
+        server = serve.serve(self.races, "127.0.0.1", 0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_address[1]}"
+        request = urllib.request.Request(
+            url + "/race",
+            json.dumps(self.ask).encode(),
+            {"Content-Type": "application/json", "Origin": "https://page.example"},
+        )
+        with self.broke({"golden", "silent"}):
+            sent = urllib.request.urlopen(request, timeout=60).read().decode()
+        last = sent.strip().split("\n\n")[-1]
+        self.assertTrue(last.startswith("event: failed\n"), last)
+        self.assertIn("did not play", json.loads(last.split("data: ", 1)[1])["error"])
+        self.assertNotIn("event: record", sent)
+        self.assertEqual(json.load(urllib.request.urlopen(url + "/races"))["races"], [])
+        self.assertEqual(self.filed(), [])
+
+    def test_a_race_where_one_side_was_answered_is_filed_as_before(self):
+        with self.broke({"silent"}):
+            sealed, _ = self.run_once()
+        self.assertIsInstance(sealed, dict)
+        self.assertIs(sealed["body"]["own_keys"], True)
+        self.assertEqual(len(self.filed()), 1)
+        self.assertEqual(len(self.races.results), 1)
+        self.assertEqual(len(self.races.own_accepted), 1)
+        self.until(lambda: self.announced.called)
+
+    def test_a_race_both_sides_played_is_filed_and_counted_as_before(self):
+        sealed, _ = self.run_once()
+        self.assertIsInstance(sealed, dict)
+        self.assertEqual(len(self.filed()), 1)
+        self.assertEqual(len(self.races.own_accepted), 1)
+        self.until(lambda: self.announced.called)
+
+    def until(self, test, seconds=10.0):
+        stop = time.monotonic() + seconds
+        while not test():
+            self.assertLess(time.monotonic(), stop, "waited too long")
+            time.sleep(0.02)
+
+    def test_the_count_given_back_is_this_races_own(self):
+        first = self.races.count_own(now=100.0)
+        self.races.count_own(now=200.0)
+        self.races.uncount_own(first)
+        self.assertEqual(self.races.own_accepted, [200.0])
+        self.races.uncount_own(first)  # given back once only
+        self.assertEqual(self.races.own_accepted, [200.0])

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gladiator Bench: which of two AI models does this task better?</title>
-<meta name="description" content="Open-source head-to-head evaluation of AI models: two models, the same scenarios, identical settings, and a sealed record of which did the task better.">
+<meta name="description" content="Open-source head-to-head evaluation of AI models, with a sealed record of which did the task better. Free accounts are open now at app.gladiatorbench.com.">
 <link rel="canonical" href="https://gladiatorbench.com/">
 <!-- How the page looks when a link to it is shared (img/share.jpg: 1200x630, the hero's arena with the name on it). -->
 <meta property="og:type" content="website">
@@ -72,39 +72,53 @@
   <symbol id="i-key" viewBox="0 0 40 40"><circle cx="13" cy="20" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M20 20h16M30 20v6M35 20v4" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="13" cy="20" r="2.5" fill="#17693d"/></symbol>
 </svg>
 
-<nav class="nav" aria-label="Main">
+<!-- The site bar, the same on every Gladiator Bench page: the name, the site's places and one sand button. On a
+     phone the places fold into a Menu (a <details>, so the page still runs no script). -->
+<nav class="nav" aria-label="Gladiator Bench">
   <div class="wrap">
-    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#helm"/></svg>Gladiator Bench</a>
+    <a class="brand" href="https://gladiatorbench.com/" aria-current="page"><svg aria-hidden="true"><use href="#helm"/></svg><span class="bn">Gladiator Bench</span></a>
     <div class="navlinks">
-      <a href="#how">How a match works</a>
-      <a href="#match">A real match</a>
-      <a href="#trust">Why believe it</a>
-      <a href="#where">Where to go</a>
+      <a href="https://results.gladiatorbench.com/">Results</a>
+      <a href="https://app.gladiatorbench.com/plans">Plans</a>
+      <a href="https://app.gladiatorbench.com/start">Getting started</a>
+      <a href="https://ledger.gladiatorbench.com/" target="_blank" rel="noopener noreferrer" title="Opens ledger.gladiatorbench.com in a new tab">Ledger<span class="ext" aria-hidden="true">↗</span><span class="vh"> (opens ledger.gladiatorbench.com in a new tab)</span></a>
     </div>
-    <a class="btn pri" href="https://ledger.gladiatorbench.com/">Open Ledger</a>
+    <a class="btn pri" href="https://app.gladiatorbench.com/signin">Sign in</a>
+    <details class="menu">
+      <summary>Menu</summary>
+      <div class="list">
+        <a href="https://results.gladiatorbench.com/">Results</a>
+        <a href="https://app.gladiatorbench.com/plans">Plans</a>
+        <a href="https://app.gladiatorbench.com/start">Getting started</a>
+        <a href="https://ledger.gladiatorbench.com/" target="_blank" rel="noopener noreferrer" title="Opens ledger.gladiatorbench.com in a new tab">Ledger<span class="ext" aria-hidden="true">↗</span><span class="vh"> (opens ledger.gladiatorbench.com in a new tab)</span></a>
+      </div>
+    </details>
   </div>
 </nav>
 
 <header class="band hero" id="top">
   <div class="wrap">
+    <!-- This page's own parts, a second row inside the top of the page rather than in the site bar. -->
+    <nav class="sections" aria-label="On this page">
+      <a href="#how">How a match works</a>
+      <a href="#match">A real match</a>
+      <a href="#trust">Why believe it</a>
+      <a href="#where">Where to go</a>
+    </nav>
     <div class="top">
-      <div>
-        <h1>Two models. The same task. A sealed record of which did it better.</h1>
-        <p class="lede"><b>Gladiator Bench is an open-source engine for head-to-head evaluation of AI models.</b> Two
-          models work through the same scenarios of a tool-using workflow, under identical settings and a hard
-          budget. The result is a claim about that one task, with how sure it is. It is never a general ranking,
-          and no winner is named when the evidence is thin or level.</p>
-        <div class="cta">
-          <a class="btn pri" href="https://ledger.gladiatorbench.com/">Open Ledger</a>
-          <a class="btn sec" href="https://github.com/Loothore907/gladiator-core"><svg aria-hidden="true"><use href="#i-gh"/></svg>The engine on GitHub</a>
-        </div>
-        <p class="note">Ledger is the record of every match, read in your browser. Nothing to install, and no API key.</p>
+      <h1>Two models. The same task. A sealed record of which did it better.</h1>
+      <p class="lede"><b>Gladiator Bench is an open-source engine for head-to-head evaluation of AI models.</b> Two
+        models work through the same scenarios of a tool-using workflow, under identical settings and a hard
+        budget. The result is a claim about that one task, with how sure it is. It is never a general ranking,
+        and no winner is named when the evidence is thin or level.</p>
+      <div class="cta">
+        <a class="btn pri" href="https://ledger.gladiatorbench.com/">Open Ledger</a>
+        <a class="btn sec" href="https://github.com/Loothore907/gladiator-core"><svg aria-hidden="true"><use href="#i-gh"/></svg>The engine on GitHub</a>
       </div>
-      <dl class="figs" aria-label="The record in figures">
-        <div><dt>12</dt><dd>models in the shipped record</dd></div>
-        <div><dt>23</dt><dd>models you can race live with your own key</dd></div>
-        <div><dt>$0.40</dt><dd>the most a race between small models costs</dd></div>
-      </dl>
+      <p class="note">Ledger is a public record of matches, read in your browser. Nothing to install, and no API key.</p>
+      <p class="note">The hosted app is open for sign-ups. Its free plan races AI models on our public tests with
+        your own provider key, 10 races a month: <a href="https://app.gladiatorbench.com/plans">see the plans</a>. Races on
+        your own provider key are paused for now.</p>
     </div>
 
     <!-- The arena: the picture, with the two routes drawn over it in the picture's own coordinates (2048 x 768).
@@ -211,7 +225,7 @@
             <span>vs</span>
             <div class="vb"><b>DeepSeek V4.1 Flash</b><small>Model B</small></div>
           </div>
-          <h3>Refund queue: use Claude Haiku 5.5. Both are fit for this task and it did it better.</h3>
+          <h3>Refund queue 2.2.0: use Claude Haiku 5.5. Both are fit for this task and it did it better.</h3>
           <div class="cells" role="img" aria-label="43 judged pairs: Haiku won 37, DeepSeek won 6"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i></div>
           <p>43 judged pairs: Haiku won 37, DeepSeek won 6, none tied. Between two equally good models a split
             this lopsided would happen less than 0.1% of the time.</p>
@@ -222,13 +236,13 @@
           <h3>Scenarios won on four workflows</h3>
           <p class="key"><span><i class="ka"></i>Claude Haiku 5.5</span><span><i class="kb"></i>DeepSeek V4.1 Flash</span></p>
           <div class="rows">
-            <div class="row"><span class="name">Refund queue</span><div class="bar" role="img" aria-label="Refund queue: Haiku 37, DeepSeek 6"><span style="width:86%">37</span><span>6</span></div><span class="say">Haiku did it better; both are fit for one person.</span></div>
+            <div class="row"><span class="name">Refund queue 2.2.0</span><div class="bar" role="img" aria-label="Refund queue 2.2.0: Haiku 37, DeepSeek 6"><span style="width:86%">37</span><span>6</span></div><span class="say">Haiku did it better; both are fit for one person.</span></div>
             <div class="row"><span class="name">Incident triage</span><div class="bar" role="img" aria-label="Incident triage: Haiku 30, DeepSeek 11"><span style="width:73.2%">30</span><span>11</span></div><span class="say">Haiku did it better; both are fit for one person.</span></div>
             <div class="row"><span class="name">Access review</span><div class="bar" role="img" aria-label="Access review: Haiku 19, DeepSeek 22"><span style="width:46.3%">19</span><span>22</span></div><span class="say">No real difference. For a business, only DeepSeek is fit.</span></div>
             <div class="row"><span class="name">Inventory transfer</span><div class="bar" role="img" aria-label="Inventory transfer: Haiku 20, DeepSeek 19"><span style="width:51.3%">20</span><span>19</span></div><span class="say">No real difference. DeepSeek is fit; Haiku meets the bar so far.</span></div>
           </div>
           <p class="note">There is no leaderboard here: a result belongs to a task. Figures from the record at
-            05:00 UTC on Nov 26, 2026 (49 matches).</p>
+            05:00 UTC on Nov 26, 2026 (49 matches). <a href="https://results.gladiatorbench.com/">Newer figures, test by test</a>.</p>
         </div>
       </div>
     </div>
@@ -238,11 +252,11 @@
     <div class="wrap">
       <div class="head">
         <h2 id="h-trust">Why a result can be believed</h2>
-        <p>Four guarantees hold for every match, live races included.</p>
+        <p>These four hold for every match in Ledger's public record, live races included.</p>
       </div>
       <div class="pillars">
         <div><svg aria-hidden="true"><use href="#i-scale"/></svg><h3>The same conditions for both</h3><p>One world, one set of tools and settings, one budget and one judge. The settings are written into the record.</p></div>
-        <div><svg aria-hidden="true"><use href="#i-cap"/></svg><h3>A hard cap on spend</h3><p>A model can be used only if it has a price, and a match stops at the dollar cap it was started with.</p></div>
+        <div><svg aria-hidden="true"><use href="#i-cap"/></svg><h3>A cap on spend</h3><p>A model can be used only if it has a price, and a match makes no more calls once its own count reaches the dollar cap it was started with.</p></div>
         <div><svg aria-hidden="true"><use href="#i-lock"/></svg><h3>Records that cannot be quietly edited</h3><p>Each record carries its own fingerprint, and <code>gladiator verify</code> checks a record against it.</p></div>
         <div><svg aria-hidden="true"><use href="#i-key"/></svg><h3>Answer keys in the open</h3><p>After a match on generated scenarios, Ledger publishes their answer key beside the record, so anyone can grade it again.</p></div>
       </div>
@@ -261,11 +275,11 @@
           <div class="body">
             <h3>Ledger</h3>
             <p>Of these two models, which does <em>this</em> task better, how sure is that, and what should I
-              build? Ledger keeps every match in a graph and answers from it, with the matches behind the answer.</p>
+              build? Ledger keeps its matches in a graph and answers from it, with the matches behind the answer.</p>
             <p>Ledger is our entry in the Relate by Neo4j Hackathon.</p>
             <ul>
               <li><a href="https://ledger.gladiatorbench.com/">Open Ledger</a></li>
-              <li><a href="https://github.com/Loothore907/gladiator-ledger#race-two-models-live-with-your-own-api-key">Race two models live, with your own API key</a></li>
+              <li><a href="https://results.gladiatorbench.com/">Public race results, test by test</a></li>
             </ul>
           </div>
         </article>
@@ -298,29 +312,6 @@
       </div>
     </div>
   </section>
-
-  <section class="band close" aria-labelledby="h-close">
-    <img class="bg" src="img/closing-gate.jpg" width="2172" height="724" alt="" loading="lazy">
-    <div class="shade"></div>
-    <div class="wrap">
-      <div class="copy">
-        <div>
-          <h2 id="h-close">Race two models live, with your own API key</h2>
-          <p>Pick a workflow and two models, paste a key, and a brand-new scenario is raced. Seconds later the
-            result is sealed and joins the public record.</p>
-          <div class="cta">
-            <a class="btn pri" href="https://ledger.gladiatorbench.com/">Open Ledger</a>
-            <a class="btn sec" href="https://github.com/Loothore907/gladiator-ledger#race-two-models-live-with-your-own-api-key">How keys are handled</a>
-          </div>
-        </div>
-        <ul>
-          <li><b>Anthropic, OpenAI, Google and OpenRouter</b> models, 23 in all.</li>
-          <li><b>Your key</b> is used for that one race and dropped. It is in no file, log or record.</li>
-          <li><b>At most $0.40</b> for two small models, $1.00 with a mid-tier model. The page says before you press.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
 </main>
 
 <footer class="band foot">
@@ -330,6 +321,11 @@
     <a href="https://ledger.gladiatorbench.com/">Ledger</a>
     <a href="https://github.com/Loothore907/gladiator-core">The engine on GitHub</a>
     <a href="https://github.com/Loothore907/gladiator-ledger">Ledger on GitHub</a>
+    <a href="https://app.gladiatorbench.com/plans">Plans</a>
+    <a href="https://app.gladiatorbench.com/signin">Sign in</a>
+    <a href="https://app.gladiatorbench.com/terms">Terms</a>
+    <a href="https://app.gladiatorbench.com/privacy">Privacy</a>
+    <span>Contact: <a href="mailto:support@gladiatorbench.com">support@gladiatorbench.com</a></span>
   </div>
 </footer>
 </body>

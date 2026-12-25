@@ -3,6 +3,8 @@
 Head-to-head model evaluation. Two models run the same suite at the same time
 with identical settings; a winner is picked by the suite's success rule.
 
+<p align="center"><img src="website/img/engine-helmet.jpg" width="480" alt="A gladiator helmet cut open to show gears and circuits inside"></p>
+
 ## Quick start
 
 Setup uses [uv](https://docs.astral.sh/uv/). Full first-time steps, including Windows, are in
@@ -43,6 +45,11 @@ uv run gladiator match --suite suites/ten_case.yaml --a scripted:golden --b scri
 `gladiator serve` is the race runner: it plays one fresh scenario between two models and streams every step to a
 page as it happens. It reads your key from `.env` (or from the environment) and nothing else needs setting.
 
+Before you run it: many of these tests have levels with notes hidden in the made-up records that try to make the
+AI break its rules. OpenRouter asks for its written approval before prompt injection testing, and Anthropic's
+rules limit it too. Other providers have rules of their own. Check yours, and get its approval if it needs one,
+before you race those levels. We can't give you that permission, and your provider can suspend your account.
+
 ```bash
 cp .env.example .env         # put ONE key in it; any of the four will do
 uv run gladiator serve       # http://127.0.0.1:8787, this machine only
@@ -56,13 +63,14 @@ uv run gladiator serve       # http://127.0.0.1:8787, this machine only
 | `GEMINI_API_KEY` | `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite` |
 
 With more than one key every model above whose key is there is offered, across providers. Started with
-`--track suites/mid_tier.yaml=1.00` the runner also holds the mid-tier budget ($0.40 an attempt, at most $1.00 a
+`--track suites/mid_tier.yaml=1.00` the runner also holds the mid-tier budget ($0.40 an attempt, a cap of $1.00 a
 race), and a pair with a mid-tier model in it is raced under that one: it is the budget such a model can finish
-within, and the one its recorded matches were played under. What it can cost is
-fixed before it starts: at most $0.25 for a race and $5.00 in all, after which the runner starts nothing more
-(`--max-usd`, `--total-usd`). On the project's own matches a race between two of the small models cost about a
-cent, and one with Sonnet 5.5 in it about six. The key stays on your machine and is sent to its own provider
-and to nobody else.
+within, and the one its recorded matches were played under. Its caps are
+fixed before it starts: $0.25 for a race between small models and $5.00 in all, by the engine's own count, after
+which the runner starts nothing more (`--max-usd`, `--total-usd`). On the project's own matches a race between two
+of the small models cost from under a cent (Claude Haiku 5.5 against GPT-6 Luna) to about six cents (the two Gemini
+Flash-Lites, or Qwen 3.8 27B against GLM-5.3) on average, and one with Sonnet 5.5 in it about six. The key stays on
+your machine and is sent to its own provider and to nobody else, unless your computer is set to use another address.
 
 The runner listens on this machine only. A page served from this machine may call it (the
 [Gladiator Ledger](https://github.com/Loothore907/gladiator-ledger) page does, to race two models and add the
@@ -71,6 +79,8 @@ nothing. `--model provider:model` (repeatable) replaces the list with models of 
 needs a price. Hosting one for other people is a different matter: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 A hosted runner can also take races its visitors pay for (`--own-keys`): the key comes with the request, is
 checked with its provider, used for that one race and never stored, logged or sent back.
+
+![The Gladiator Ledger page, which races through this runner: its verdict for Claude Haiku 5.5 against DeepSeek V4.1 Flash on the refund queue, beside the Relate graph of every match and live race they both played](docs/img/verdict.png)
 
 ## Choosing models
 
@@ -100,9 +110,11 @@ that don't support a reasoning-effort setting (for example older Gemini models).
 
 ## The $ cap
 
-`--max-usd` is the most the whole run can spend, split evenly: each model gets half. Before
-every call, the engine works out the most that call could cost (input size rounded up, plus the
-full output allowance). If that could push the model past its half, the call isn't sent. That
+`--max-usd` is the cap on the whole run, by the engine's own count, split evenly: each model gets half. A
+call that costs more than expected can take the count somewhat past it, and a provider's bill can be
+higher, for example when it charges for a call that failed and was sent again. Before every call,
+the engine works out the most that call could cost (input size rounded up, plus the full output
+allowance). If that could push the model past its half, the call isn't sent. That
 model's remaining cases are marked `not_run`, the run finishes, and the report is still written.
 The winner is decided only on cases both models finished. Actual cost comes from each
 provider's reported token usage.

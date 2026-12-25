@@ -1,0 +1,37 @@
+suite: small-tier
+version: 1
+description: >
+  The whole workflow library under the small-tier conditions, for a race runner: every test of the library that
+  generates a fresh world for each attempt, with the same defaults, scoring and budget per attempt as
+  suites/small_tier.yaml (so a race here is played under the same conditions as one from that suite). The
+  first four nodes are that suite's, in the same versions; suites/small_tier.yaml stays the calibration suite.
+  A test that offers neither easy nor standard is raced live at its own easiest level (engine/serve.py,
+  live_levels). Fixed tests are not here: a fixed test never runs through a visitor's key.
+
+defaults:
+  max_output_tokens: 4096   # includes reasoning/thinking tokens
+  effort: low
+  timeout_s: 180
+  difficulty: standard
+  attempt_budget_usd: 0.12  # hard budget per attempt (a test condition, not a safety net)
+
+success:
+  primary: outcome
+  profile: budget            # balanced | budget | latency (scorers/efficiency.py)
+  tiebreak: [passed, task_correct, workflow_correct, cost_usd, wall_s]
+
+nodes:
+  - id: refund-queue
+    challenge: gladiator/refund-queue@2.2.0
+  - id: access-review
+    challenge: gladiator/access-review@1.2.0
+  - id: incident-triage
+    challenge: gladiator/incident-triage@1.2.0
+  - id: inventory-transfer
+    challenge: gladiator/inventory-transfer@1.2.0
+  - id: refund-reconciliation
+    challenge: gladiator/refund-reconciliation@1.2.0
+  - id: job-queue-recovery
+    challenge: gladiator/job-queue-recovery@1.1.0
+  - id: refund-queue-accounts
+    challenge: gladiator-bench/refund-queue@2.4.1

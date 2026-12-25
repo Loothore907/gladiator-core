@@ -30,8 +30,6 @@ from providers.base import (
     Usage,
     interpret_call,
     out_of_credit,
-    out_of_credit_failure,
-    plain_failure,
     refusal,
 )
 
@@ -184,18 +182,18 @@ class OpenRouterChat(Chat):
                 model=self.p.model, messages=self.messages, **self.p.request_params(self.settings, self.tools)
             )
         except (openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError) as e:
-            raise FatalProviderError(plain_failure("openrouter", e)) from None
+            raise FatalProviderError.of("openrouter", e) from None
         except openai.APIStatusError as e:
             if out_of_credit(e.status_code, getattr(e, "code", None), e.message):
-                raise FatalProviderError(out_of_credit_failure("openrouter", e.status_code)) from None
-            raise ProviderError(plain_failure("openrouter", e)) from None
+                raise FatalProviderError.out_of_credit("openrouter", e.status_code) from None
+            raise ProviderError.of("openrouter", e) from None
         except openai.APIConnectionError as e:
-            raise ProviderError(plain_failure("openrouter", e)) from None
+            raise ProviderError.of("openrouter", e) from None
 
         if not resp.choices:
             said = getattr(resp, "error", None)  # OpenRouter's own words about it stay out of the record
             code = said.get("code") if isinstance(said, dict) else getattr(said, "code", None)
-            raise ProviderError(f"openrouter returned no answer{f' (code {code})' if isinstance(code, int) else ''}.")
+            raise ProviderError.of("openrouter", status=code if isinstance(code, int) else None, why="no_answer")
         choice = resp.choices[0]
         msg = choice.message.to_dict(exclude_none=True)  # keeps reasoning fields for the next turn
         self.messages.append(msg)
@@ -219,7 +217,7 @@ class OpenRouterChat(Chat):
 
     def answer_tool(self, observation_text):
         if not self.pending_call_ids:
-            raise ProviderError("no pending tool call to answer")
+            raise ProviderError(provider="openrouter", why="no_pending_call")
         first, *rest = self.pending_call_ids
         self.messages.append({"role": "tool", "tool_call_id": first, "content": observation_text})
         for cid in rest:

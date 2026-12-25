@@ -14,10 +14,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "website"
-# The only places these pages send anyone: the project's own two pages and its own two repositories.
+# The only places these pages send anyone: the project's own pages (the home page, Ledger, and the Gladiator Bench
+# app's results, plans and sign-in pages) and its own two repositories.
 OWN = (
     "https://gladiatorbench.com/",
     "https://ledger.gladiatorbench.com/",
+    "https://results.gladiatorbench.com/",
+    "https://app.gladiatorbench.com/plans",
+    "https://app.gladiatorbench.com/start",
+    "https://app.gladiatorbench.com/signin",
+    "https://app.gladiatorbench.com/terms",
+    "https://app.gladiatorbench.com/privacy",
+    "mailto:support@gladiatorbench.com",
     "https://github.com/Loothore907/gladiator-core",
     "https://github.com/Loothore907/gladiator-ledger",
 )
@@ -71,6 +79,12 @@ def read(name: str) -> Read:
     return page
 
 
+def read_footer(html: str) -> list[str]:
+    page = Read()
+    page.feed("<footer" + html)
+    return page.links
+
+
 class HomePageTests(unittest.TestCase):
     def test_there_is_a_home_page_and_a_not_found_page(self):
         self.assertEqual(sorted(p.name for p in SITE.glob("*.html")), ["404.html", "index.html"])
@@ -98,6 +112,74 @@ class HomePageTests(unittest.TestCase):
         links = read("index.html").links
         self.assertIn("https://ledger.gladiatorbench.com/", links)
         self.assertIn("https://github.com/Loothore907/gladiator-core", links)
+
+    def test_neither_page_offers_a_live_race_on_ledger(self):
+        # The hosted runner takes no visitor's key (since December 2026): Ledger is a record to read, and the
+        # commands for a race on one's own machine are in the READMEs, under their note on provider rules.
+        for name in ("index.html", "404.html"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            for offer in ("paste a key", "race live", "raced live", "Race two models live", "#race-two-models-live"):
+                self.assertNotIn(offer, text, name)
+
+    def test_the_pages_call_ledger_a_public_record_and_say_own_key_races_are_paused(self):
+        # legal, 2026-12-22: a race cut off partway leaves no record, so Ledger is not "the record of every match"
+        for name in ("index.html", "404.html"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            self.assertIn("Ledger is a public record of matches", text, name)
+        for name in ("index.html", "404.html", "llms.txt"):
+            text = " ".join((SITE / name).read_text(encoding="utf-8").split())
+            for claim in ("record of every match", "keeps every match"):
+                self.assertNotIn(claim, text, name)
+        self.assertIn("): a public record of matches; pick", (SITE / "llms.txt").read_text(encoding="utf-8"))
+        home = " ".join((SITE / "index.html").read_text(encoding="utf-8").split())
+        self.assertIn("Ledger keeps its matches in a graph", home)
+        # its answer keys are published for the matches Ledger holds, not for every match anyone plays
+        self.assertIn("These four hold for every match in Ledger's public record, live races included.", home)
+        self.assertNotIn("guarantees hold for every match", home)
+        self.assertIn("see the plans</a>. Races on your own provider key are paused for now.</p>", home)
+
+    def test_the_readme_puts_the_note_on_provider_rules_above_the_live_race_commands(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = text.split("## A live race, with your own key\n", 1)[1].split("\n## ", 1)[0]
+        before = " ".join(section.split("```bash", 1)[0].split())
+        self.assertIn("Before you run it: many of these tests have levels with notes hidden", before)
+        self.assertIn("your provider can suspend your account.", before)
+
+    def test_the_footer_links_the_terms_the_privacy_policy_and_a_contact_address(self):
+        # A payment provider looks for these on the main site before paid plans go live.
+        foot = (SITE / "index.html").read_text(encoding="utf-8").split("<footer", 1)[1]
+        links = read_footer(foot)
+        self.assertIn("https://app.gladiatorbench.com/terms", links)
+        self.assertIn("https://app.gladiatorbench.com/privacy", links)
+        self.assertIn("mailto:support@gladiatorbench.com", links)
+
+    def test_the_menu_calls_ledger_by_its_name(self):
+        # It read "Hackathon entry" until the owner changed it (2026-12-22): once in the bar, once in the Menu.
+        page = (SITE / "index.html").read_text(encoding="utf-8")
+        bar = page.split('<nav class="nav"')[1].split("</nav>")[0]
+        self.assertNotIn("Hackathon", bar)
+        links = re.findall(r'<a href="https://ledger\.gladiatorbench\.com/"[^>]*>([^<]*)<', bar)
+        self.assertEqual(links, ["Ledger", "Ledger"])
+
+    def test_the_top_bar_stays_in_view_and_nothing_lands_under_it(self):
+        # Owner, 2026-12-16 (first on the app's signed-in pages, gladiator-platform PR 329) and again on 2026-12-22:
+        # a slim bar fixed at the top. No browser runs here, so this holds the parts it is made of.
+        styles = (SITE / "styles.css").read_text(encoding="utf-8")
+
+        def rule(selector):
+            return re.search(rf"^{re.escape(selector)} \{{([^}}]*)\}}", styles, re.M).group(1)
+
+        self.assertIn("position: sticky; top: 0;", rule(".nav"))
+        self.assertIn("min-height: var(--bar);", rule(".nav .wrap"))
+        self.assertIn("scroll-padding-top: calc(var(--bar) + 16px);", rule("html"))
+        # sticky holds only inside its parent, so the bar stands straight in the body
+        page = (SITE / "index.html").read_text(encoding="utf-8")
+        before = page.split("<body>")[1].split('<nav class="nav"')[0]
+        for tag in ("header", "div", "main", "section"):
+            self.assertNotIn(f"<{tag}", before)
+        # the open Menu scrolls by itself in a short window, since the bar it hangs from does not move
+        self.assertIn("max-height: calc(100vh - var(--bar));", rule(".menu .list"))
+        self.assertIn("overflow-y: auto;", rule(".menu .list"))
 
     def test_nothing_is_run_and_nothing_is_loaded_from_anywhere_else(self):
         for name in ("index.html", "404.html"):

@@ -15,8 +15,6 @@ from providers.base import (
     Usage,
     interpret_call,
     out_of_credit,
-    out_of_credit_failure,
-    plain_failure,
 )
 
 
@@ -89,13 +87,13 @@ class AnthropicChat(Chat):
                 **self.p.request_params(self.settings, self.tools),
             )
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as e:
-            raise FatalProviderError(plain_failure("anthropic", e)) from None
+            raise FatalProviderError.of("anthropic", e) from None
         except anthropic.APIStatusError as e:
             if out_of_credit(e.status_code, None, e.message):
-                raise FatalProviderError(out_of_credit_failure("anthropic", e.status_code)) from None
-            raise ProviderError(plain_failure("anthropic", e)) from None
+                raise FatalProviderError.out_of_credit("anthropic", e.status_code) from None
+            raise ProviderError.of("anthropic", e) from None
         except anthropic.APIConnectionError as e:
-            raise ProviderError(plain_failure("anthropic", e)) from None
+            raise ProviderError.of("anthropic", e) from None
 
         # Keep the full content (including thinking blocks) in history, as the API requires.
         self.messages.append({"role": "assistant", "content": [b.to_dict(exclude_none=True) for b in resp.content]})
@@ -121,7 +119,7 @@ class AnthropicChat(Chat):
 
     def answer_tool(self, observation_text):
         if not self.pending_tool_ids:
-            raise ProviderError("no pending tool call to answer")
+            raise ProviderError(provider="anthropic", why="no_pending_call")
         first, *rest = self.pending_tool_ids
         results = [{"type": "tool_result", "tool_use_id": first, "content": observation_text}]
         results += [

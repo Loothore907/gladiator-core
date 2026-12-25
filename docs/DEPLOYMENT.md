@@ -47,8 +47,8 @@ uv run gladiator serve                                # this machine only, your 
   still "Not found.".
 - A race is built from safe choices only: a task from the base suite's locked challenges, two models from the
   server's list, a difficulty level and a scoring profile. Free text never reaches the engine.
-- Money is guarded three times: a hard cap per race, limits the server will not go past (a race starts only if
-  its whole cap still fits), and one race at a time. The limits are a total (`--total-usd`), a budget per
+- Money is guarded three times: a cap per race, by the engine's own count, limits the server will not go past (a
+  race starts only if its whole cap still fits), and one race at a time. The limits are a total (`--total-usd`), a budget per
   provider (`--provider-usd openrouter=30`, repeatable), or both. A model is offered only while its provider
   can cover one more race and this server holds that provider's key; `/options` shows the cap of one race, each
   budget and what is left of it, and the total and what is left of that, so a page can say what a race may
@@ -81,6 +81,17 @@ uv run gladiator serve                                # this machine only, your 
     conditions, and a results store must not pool them.
   - `/options` lists the conditions (`tracks`: budget per attempt and cap of one race, smallest first) and
     which each model is raced under (`placed`).
+- **The whole workflow library (`suites/library_small.yaml`, `suites/library_mid.yaml`).** The same conditions
+  as `small_tier.yaml` and `mid_tier.yaml` (the same name, defaults, scoring and budget per attempt), with every
+  generated workflow test of the library in them: the calibration suites' four, then refund reconciliation, job
+  queue recovery and refund queue (customer accounts). A race of one of the four is the same race from either
+  pair of files, so records from both are pooled. The calibration suites stay as they are, so a batch run from
+  them still plays four tests. To offer the whole library, start the runner with
+  `--suite suites/library_small.yaml --track suites/library_mid.yaml=1.00` in place of the calibration pair
+  (and the rest of its start command unchanged). A test that offers neither easy nor standard is raced live at
+  its own easiest level (`live_levels` in `engine/serve.py`: refund reconciliation at hard); the cap of a race
+  stops it as at any level. Fixed tests are not in these suites and must never be added: a fixed test never
+  runs through a visitor's key.
 - **A race its visitor pays for (`--own-keys`, off unless asked for).** A hosted runner can also take a race
   whose request carries the API key of each model's provider (`"keys": {"openrouter": "..."}`), so anyone with
   a key can race without a sign-in and without this server's money. What holds for such a race:
@@ -94,17 +105,37 @@ uv run gladiator serve                                # this machine only, your 
     the race there: nothing is run, spent or filed, and the visitor is told which of the two it was.
   - A key lives in memory for that one race. It is not in the spending ledger, the sealed record, its private
     half, the stream, the log or any listing. A provider that refuses a key often repeats part of it, starred
-    out: what a provider says is cleaned of the key, whole or in part, before it is kept anywhere, and why a
-    key failed its check is said from the kind of failure and its HTTP status alone. As a last stop, a record
-    that still names a key is not filed. `tests/test_serve.py` (`VisitorKeyTests`) holds all of it.
+    out, and its message can also name the account behind the key (an OpenAI organisation id, quota, billing
+    links). So what a provider says is never kept: a failed call is described in the record, the stream and
+    the log by three facts only, the provider, the kind of failure and its HTTP status ("openai rate limited
+    the request (RateLimitError, HTTP 429)."), whatever text the error carries (`providers/base.py`,
+    `said_about`), and why a key failed its check is said the same way. As a last stop, a record that still
+    names a key is not filed. `tests/test_serve.py` (`VisitorKeyTests`) and `tests/test_engine.py`
+    (`ProviderWordsNeverRecordedTests`) hold all of it.
   - None of this server's budgets is held or settled, and no sign-in is counted. The cap per race still stops
     the race, and the record says who paid (`own_keys: true`), so the operator's own spend can still be added
     up from the records.
   - One scenario at a time: batches are not offered. The one-race-at-a-time rule holds, and one address may
-    start so many an hour (`--own-keys-per-hour`, 12), a refused key counted too, so the server is neither one
-    visitor's alone nor a place to try keys out. Behind a host's proxy, name the header the proxy writes the
-    visitor's address into (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is believed only
-    if it is named.
+    start so many an hour (`--own-keys-per-hour`, at least 1, default 12), a refused key counted too, so the server is neither one
+    visitor's alone nor a place to try keys out. All addresses together share a larger hour (120), and that
+    one counts a race only as it actually starts, its keys accepted and its place in the lane taken: requests
+    with keys no provider takes, and requests whose viewer leaves the line or whose wait runs out, use up their
+    own address's hour and nobody else's. A race whose turn comes after the shared hour has filled is refused
+    then, so the hour never holds more than it takes. One provider key may also start only so many races an hour,
+    from any addresses (`--own-keys-per-key`, at least 1, default 6: about one every ten minutes, half of one
+    address's hour), so one key sent from many addresses can no longer fill the shared hour alone; someone with
+    enough keys that providers accept still can, so watch the hour's count. It is
+    counted the same way, as the race starts and in the same step, and a race refused by either hour is counted
+    by neither. A key is counted by an HMAC of it under a secret the server makes when it starts and never
+    writes: that mark stays in memory for the hour only, and neither it nor the key is written or logged. An
+    IPv6 address counts as its whole /64 (the block one home or machine is usually given), for both its hour
+    and its one race at a time; an IPv4 address counts as itself, also when written as IPv6
+    (`::ffff:203.0.113.5`). Behind a host's proxy, name the header the proxy writes the visitor's address into
+    (`--client-address-header`; on Fly.io `Fly-Client-IP`): a header is believed only if it is named.
+  - A race in which no model was ever answered (a key with no credit left, say: the provider turns away the
+    first call) is not filed, listed or announced, and its place in the hour all addresses share is given back.
+    Its viewer is told why in plain words. Its address and its key stay counted, so nobody can retry it
+    endlessly. A race in which either model was answered at least once is filed as any other.
   - Only tests that generate a fresh world for each attempt should be on offer to it: whether a visitor's key
     is enrolled in a provider's data-sharing programme cannot be known, and a fixed or holdout test must never
     run through such a key. The base suites the race runner uses hold generated tests only.
@@ -136,7 +167,12 @@ uv run gladiator serve                                # this machine only, your 
 - A connection that sends or takes nothing for 30 seconds is closed, so silent callers cannot fill the places
   the host allows at one time. A race does not depend on its viewer's connection.
 - A browser page on another address must be named with `--origin`. A hosted runner (one with invites) allows
-  only the pages it was started with.
+  only the pages it was started with, and its own pages at `--public-url` (the build page). Every POST must be
+  JSON (`Content-Type: application/json`, or it is refused 415), and one that names a page it may not come from
+  is refused 403, invites or not, both before the body is read. A browser sends a plain form or text POST from
+  any page without asking first, so without these another site could start races from its visitors' browsers;
+  a JSON one it sends only after the runner has said yes to that page. A program names no page and is served,
+  as long as it sends JSON.
 
 ### The build page (a test for your own flow)
 
