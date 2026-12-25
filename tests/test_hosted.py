@@ -134,6 +134,16 @@ class SpaceTests(WithARunner):
         self.assertEqual(unknown.exception.status, 404)
 
 
+class QuietLibraryTests(WithARunner):
+    def test_the_assistant_connections_library_and_server_print_nothing(self):
+        """Security, Dec 24 2026, L2 R2: the library prints a whole error, words and traceback, when a tool breaks."""
+        import logging
+
+        self.spaces.start()
+        for name in (*hosted.QUIET, "mcp.server.streamable_http", "mcp.server.lowlevel.server", "uvicorn.error"):
+            self.assertFalse(logging.getLogger(name).isEnabledFor(logging.CRITICAL), name)
+
+
 class OverHttpTests(WithARunner):
     def setUp(self):
         super().setUp()

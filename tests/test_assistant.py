@@ -159,6 +159,29 @@ class CreateTests(WithAThrowawayLibrary):
         self.assertIn("already exists", again["problems"][0])
         self.assertEqual(self.create(version="1.1.0")["test"], "acme-ltd/returns-desk@1.1.0")
 
+    def test_a_check_that_breaks_tells_the_assistant_its_kind_only(self):
+        """Security, Dec 24 2026, L2 R4: an error's words can hold what was sent, or a path on this machine."""
+        from engine import session
+
+        def broken(*_, **__):
+            raise RuntimeError("sk-" + "CANARY" + " at /home/runner/secret")
+
+        printed, logged = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(session.ForkSession, "create", broken),
+            mock.patch.object(blueprint, "fork_to", broken),  # where the test is kept in a space
+            contextlib.redirect_stdout(printed),
+            contextlib.redirect_stderr(logged),
+        ):
+            made = self.create()
+            if made["state"] == "checking":
+                made = self.ask("get_result", job=made["job"])
+        self.assertEqual((made["state"], made.get("problems")), ("failed", ["RuntimeError"]), made)
+        self.assertNotIn("CANARY", repr(made))
+        self.assertEqual(printed.getvalue(), "")  # on stdio, standard output belongs to the protocol
+        self.assertNotIn("CANARY", logged.getvalue())
+        self.assertRegex(logged.getvalue(), r"a test check failed: RuntimeError at test_assistant\.py line \d+")
+
     def test_what_is_refused_before_any_check_and_writes_nothing(self):
         for change, stage in [
             ({"values": {"refund_cap": "lots"}}, "choices"),

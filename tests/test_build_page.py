@@ -11,6 +11,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 from engine import packages, serve
 
@@ -212,6 +213,25 @@ class CreateTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_a_check_that_breaks_tells_the_visitor_its_kind_only(self):
+        """Security, Dec 24 2026, L2 R4: an error's words can hold what the request sent or a path on this machine."""
+        canary = "sk-" + "CANARY" + " /home/runner/secret"
+
+        def broken(*_, **__):
+            raise RuntimeError(canary)
+
+        printed = []
+        with (
+            mock.patch.object(serve.blueprint, "fork_archive", broken),
+            mock.patch.object(serve.runner, "say", printed.append),
+        ):
+            job = finished(self.forks, self.forks.create(self.ask)["job"])
+        self.assertEqual((job["state"], job["problems"]), ("failed", ["RuntimeError"]))
+        self.assertNotIn("CANARY", repr(job))
+        self.assertEqual(len(printed), 1)
+        self.assertRegex(printed[0], r"a test check failed: RuntimeError at test_build_page\.py line \d+$")
+        self.assertFalse(self.forks.races.busy.locked())
 
     def test_a_checked_test_is_handed_over_as_a_download_and_nothing_joins_the_library(self):
         before = set(packages.catalog())

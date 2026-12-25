@@ -1877,6 +1877,245 @@ class ConditionsTests(unittest.TestCase):
             self.assertIn("SUITE=CAP_USD", wrong.stderr + wrong.stdout)
 
 
+class RunnerLogTests(unittest.TestCase):
+    """Security, Dec 24 2026, L2: the runner's log prints only addresses it answers, and an error's kind and place,
+    never its words."""
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.races = make(self.tmp.name, codes={"judge-1"})
+        self.printed = []
+        said = mock.patch.object(serve.runner, "say", self.printed.append)
+        said.start()
+        self.addCleanup(said.stop)
+        self.server = serve.serve(self.races, "127.0.0.1", 0)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(self.url + path, timeout=10) as answer:
+                return answer.status
+        except urllib.error.HTTPError as no:
+            return no.code
+
+    def test_an_address_is_printed_only_when_the_runner_answers_it(self):
+        L = serve.logged_address
+        for known in ("/", "/health", "/race", "/api", "/api/list_tests", "/fork/create", "/build", "/space/download"):
+            self.assertEqual(L(known), known)
+        self.assertEqual(L("/records/20261224-101500-a1b2c3"), "/records/20261224-101500-a1b2c3")
+        self.assertEqual(L("/records/20261224-101500-a1b2c3/operator"), "/records/20261224-101500-a1b2c3/operator")
+        self.assertEqual(L("/mcp/" + "sk-" + "CANARY"), "/mcp/(key)")
+        for unknown in (
+            "/MCP/sk-CANARY",
+            "/Mcp/sk-CANARY",
+            "/api/LIST_TESTS",
+            "/api/" + "x" * 31,
+            "/api/sk_canary",  # the shape of a call, but not one the assistant connection answers (L2 R3)
+            "/api/list_tests_",
+            "/records/../../etc/passwd",
+            "/records/20261224-101500-a1b2c3/../x",
+            "/health/CANARY",
+            "/nowhere",
+            "/race\n  [serve] GET / 200",
+            "",
+        ):
+            self.assertEqual(L(unknown), "(unknown address)", unknown)
+
+    def test_every_address_in_the_runner_and_the_assistant_connection_is_on_the_known_list(self):
+        from engine import hosted
+
+        root = Path(serve.__file__).resolve().parent
+        found = set()
+        for name in ("serve.py", "hosted.py"):
+            for line in (root / name).read_text(encoding="utf-8").splitlines():
+                if "path" in line:
+                    found.update(re.findall(r'"(/[A-Za-z0-9_./-]*)"', line))
+        prefixes = {"/records/", "/api/", "/mcp/", "/fonts/", "/mcp"}  # prefix tests, each covered below
+        self.assertGreater(len(found - prefixes), 10)  # the scan found the routes, not nothing
+        for path in sorted(found - prefixes):
+            self.assertIn(path, serve.KNOWN_ADDRESSES, path)
+        for call in hosted.CALLS:
+            self.assertEqual(serve.logged_address(f"/api/{call}"), f"/api/{call}", call)
+        for path in (*serve.FORK_POSTS, *serve.STATIC, *serve.FONTS):
+            self.assertEqual(serve.logged_address(path), path)
+
+    def test_the_log_never_holds_an_unknown_address(self):
+        self.assertEqual(self.get("/MCP/" + "sk-" + "or-v1-" + "CANARY" * 6), 404)
+        self.assertEqual(self.get("/nowhere-CANARY"), 404)
+        self.assertEqual(self.get("/health"), 200)
+        log = "\n".join(self.printed)
+        self.assertNotIn("CANARY", log)
+        self.assertIn("GET (unknown address) 404", log)
+        self.assertIn("GET /health 200", log)
+
+    def test_the_api_calls_on_the_known_list_are_the_ones_the_assistant_connection_answers(self):
+        from engine import hosted
+
+        self.assertEqual(serve.API_CALLS, hosted.CALLS)
+        self.assertEqual(
+            {a for a in serve.KNOWN_ADDRESSES if a.startswith("/api/")}, {f"/api/{c}" for c in hosted.CALLS}
+        )
+
+    def test_a_status_is_printed_only_from_its_own_place_and_only_as_three_digits(self):
+        import socket
+
+        for line in (b"999", b"200", b"1234567"):  # a request line that is only a number the caller chose
+            with socket.create_connection(self.server.server_address, timeout=5) as talk:
+                talk.sendall(line + b"\r\n\r\n")
+                talk.settimeout(5)
+                talk.recv(4096)
+        for _ in range(100):
+            if sum(" 400" in p for p in self.printed) >= 3:
+                break
+            time.sleep(0.02)
+        log = "\n".join(self.printed)
+        self.assertNotIn("999", log)
+        self.assertNotIn("1234567", log)
+        self.assertNotIn(" 200", log)  # nothing here was answered with 200
+        self.assertGreaterEqual(log.count("(unknown address) 400"), 3, log)
+        self.assertEqual(serve.logged_address("/health"), "/health")
+
+    def test_a_request_that_fails_unexpectedly_is_logged_by_its_kind_and_place_only(self):
+        def broken():
+            raise RuntimeError("words with a key " + "sk-" + "CANARY" + "\n  [serve] GET / 200")
+
+        with mock.patch.object(self.races, "health", broken), mock.patch("sys.stderr") as stderr:
+            try:
+                self.get("/health")
+            except (OSError, ConnectionError):
+                pass  # the connection was dropped: the request failed
+            for _ in range(100):
+                if any("a request failed" in line for line in self.printed):
+                    break
+                time.sleep(0.02)
+        log = "\n".join(self.printed)
+        self.assertNotIn("CANARY", log)
+        self.assertRegex(log, r"a request failed: RuntimeError at test_serve\.py line \d+")
+        written = "".join(str(c.args[0]) for c in stderr.write.call_args_list if c.args)
+        self.assertNotIn("CANARY", written)
+
+    def test_the_note_after_a_failed_import_says_only_the_kind(self):
+        races = mock.Mock(after_race="owner/repo/import.yml")
+        with (
+            mock.patch.dict("os.environ", {"GLADIATOR_GITHUB_TOKEN": "t"}),
+            mock.patch.object(
+                serve.urllib.request, "urlopen", side_effect=OSError(5, "CANARY https://api.github.com/x?token=t")
+            ),
+        ):
+            self.assertFalse(serve.Races.announce_filed(races))
+        log = "\n".join(self.printed)
+        self.assertNotIn("CANARY", log)
+        self.assertRegex(log, r"could not start the import after the race: OSError \(errno 5\) at serve\.py line \d+")
+
+
+class OddBodyTests(unittest.TestCase):
+    """Security, Dec 24 2026, L2 R1 and R4: a body this runner did not expect gets a plain answer, never a dropped
+    connection; a race or a test check that fails tells its viewer the error's kind (and the race its place) only."""
+
+    CANARY = "sk-" + "or-v1-" + "CANARY" * 6
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.races = make(self.tmp.name, codes={"judge-1"})
+        self.printed = []
+        said = mock.patch.object(serve.runner, "say", self.printed.append)
+        said.start()
+        self.addCleanup(said.stop)
+        self.server = serve.serve(self.races, "127.0.0.1", 0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def send(self, path, body: bytes, length: str | None = None):
+        import http.client
+
+        talk = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        try:
+            talk.putrequest("POST", path)
+            talk.putheader("Content-Type", "application/json")
+            talk.putheader("Content-Length", str(len(body)) if length is None else length)
+            talk.endheaders()
+            talk.send(body)
+            answer = talk.getresponse()
+            return answer.status, json.loads(answer.read() or b"{}")
+        finally:
+            talk.close()
+
+    def test_a_length_that_is_not_a_number_is_refused_plainly(self):
+        for length in ("abc", "1e3", "-5", " ", "0x10", "9" * 30):
+            status, said = self.send("/signin", b'{"code": "judge-1"}', length)
+            self.assertEqual((status, said), (400, {"error": "Send a small JSON object."}), length)
+        self.assertEqual(self.send("/signin", b'{"code": "judge-1"}')[0], 200)  # and the runner still answers
+
+    def test_half_a_character_is_not_json_and_a_deep_body_is_refused(self):
+        bodies = (
+            b'{"code": "\xe2\x82"}',  # half a character's bytes
+            b'{"code": "\\ud800"}',  # half a character, written as an escape
+            b'{"task": "x", "a": "\\udc00", "b": "y", "code": "judge-1"}',
+        )
+        for path in ("/signin", "/race"):
+            for body in bodies:
+                self.assertEqual(self.send(path, body), (400, {"error": "That is not JSON."}), (path, body[:30]))
+            status, said = self.send(path, b"[" * 4000 + b"]" * 4000)  # lists inside lists, as deep as fits
+            self.assertEqual(status, 400)
+            self.assertIn(said["error"], ("That is not JSON.", "Send a JSON object."))
+        self.assertEqual([line for line in self.printed if "failed" in line], [])
+
+    def test_a_list_or_an_object_where_a_name_belongs_gets_the_same_answer_as_a_wrong_name(self):
+        task = next(iter(self.races.tasks))
+        good = {"task": task, "a": MODELS[0], "b": MODELS[1], "code": "judge-1"}
+        for field, expected in (
+            ("task", "Unknown task"),
+            ("a", "Both models must come from the list"),
+            ("b", "Both models must come from the list"),
+            ("difficulty", "Difficulty must be one of"),
+            ("profile", "Profile must be one of"),
+            ("track", "Unknown conditions"),
+        ):
+            for odd in (["x"], {"x": 1}, 7):
+                status, said = self.send("/race", json.dumps({**good, field: odd}).encode())
+                self.assertEqual(status, 400, (field, odd))
+                self.assertIn(expected, said["error"], (field, odd))
+        for odd in (["judge-1"], {"x": "judge-1"}, 7):
+            for field in ("code", "invite", "token"):
+                status, said = self.send("/signin", json.dumps({field: odd}).encode())
+                self.assertEqual(status, 403, (field, odd))
+        self.assertEqual([line for line in self.printed if "failed" in line], [])
+        self.assertEqual(self.races.ledger.state["by_code"], {})
+
+    def test_the_viewer_of_a_race_that_breaks_sees_its_kind_only_and_the_log_its_place(self):
+        def broken(*_, **__):
+            raise RuntimeError("our key " + self.CANARY + " in an error's words")
+
+        task = next(iter(self.races.tasks))
+        ask = {"task": task, "a": MODELS[0], "b": MODELS[1], "code": "judge-1"}
+        with mock.patch.object(serve.runner, "run_match", broken), mock.patch("builtins.print"):
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/race", json.dumps(ask).encode(), {"Content-Type": "application/json"}
+            )
+            with urllib.request.urlopen(request, timeout=60) as reply:
+                stream = reply.read().decode()
+        self.assertNotIn("CANARY", stream)
+        failed = [b for b in stream.split("\n\n") if "event: failed" in b]
+        self.assertEqual(len(failed), 1, stream[-500:])
+        error = json.loads(failed[0].split("data: ", 1)[1])["error"]
+        self.assertEqual(error, "RuntimeError")  # its kind only (security's N1, Dec 25)
+        broke = [line for line in self.printed if "a race broke" in line]
+        self.assertEqual(len(broke), 1, self.printed[-5:])  # and the runner's log says where, for whoever mends it
+        self.assertRegex(broke[0], r"^  \[serve\] a race broke: RuntimeError at test_serve\.py line \d+$")
+        self.assertNotIn("CANARY", "\n".join(self.printed))
+
+
 LIBRARY_SMALL = str(Path(__file__).resolve().parent.parent / "suites" / "library_small.yaml")
 LIBRARY_MID = str(Path(__file__).resolve().parent.parent / "suites" / "library_mid.yaml")
 NEW_IN_LIBRARY = ("refund-reconciliation", "job-queue-recovery", "refund-queue-accounts")
