@@ -1588,3 +1588,111 @@ class ConditionsTests(unittest.TestCase):
             )
             self.assertNotEqual(wrong.returncode, 0)
             self.assertIn("SUITE=CAP_USD", wrong.stderr + wrong.stdout)
+
+
+class RunnerLogTests(unittest.TestCase):
+    """Security, Dec 24 2026, L2: the runner's log prints only addresses it answers, and an error's kind and place,
+    never its words."""
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.races = make(self.tmp.name, codes={"judge-1"})
+        self.printed = []
+        said = mock.patch.object(serve.runner, "say", self.printed.append)
+        said.start()
+        self.addCleanup(said.stop)
+        self.server = serve.serve(self.races, "127.0.0.1", 0)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(self.url + path, timeout=10) as answer:
+                return answer.status
+        except urllib.error.HTTPError as no:
+            return no.code
+
+    def test_an_address_is_printed_only_when_the_runner_answers_it(self):
+        L = serve.logged_address
+        for known in ("/", "/health", "/race", "/api", "/api/list_tests", "/fork/create", "/build", "/space/download"):
+            self.assertEqual(L(known), known)
+        self.assertEqual(L("/records/20261224-101500-a1b2c3"), "/records/20261224-101500-a1b2c3")
+        self.assertEqual(L("/records/20261224-101500-a1b2c3/operator"), "/records/20261224-101500-a1b2c3/operator")
+        self.assertEqual(L("/mcp/" + "sk-" + "CANARY"), "/mcp/(key)")
+        for unknown in (
+            "/MCP/sk-CANARY",
+            "/Mcp/sk-CANARY",
+            "/api/LIST_TESTS",
+            "/api/" + "x" * 31,
+            "/records/../../etc/passwd",
+            "/records/20261224-101500-a1b2c3/../x",
+            "/health/CANARY",
+            "/nowhere",
+            "/race\n  [serve] GET / 200",
+            "",
+        ):
+            self.assertEqual(L(unknown), "(unknown address)", unknown)
+
+    def test_every_address_in_the_runner_and_the_assistant_connection_is_on_the_known_list(self):
+        from engine import hosted
+
+        root = Path(serve.__file__).resolve().parent
+        found = set()
+        for name in ("serve.py", "hosted.py"):
+            for line in (root / name).read_text(encoding="utf-8").splitlines():
+                if "path" in line:
+                    found.update(re.findall(r'"(/[A-Za-z0-9_./-]*)"', line))
+        prefixes = {"/records/", "/api/", "/mcp/", "/fonts/", "/mcp"}  # prefix tests, each covered below
+        self.assertGreater(len(found - prefixes), 10)  # the scan found the routes, not nothing
+        for path in sorted(found - prefixes):
+            self.assertIn(path, serve.KNOWN_ADDRESSES, path)
+        for call in hosted.CALLS:
+            self.assertEqual(serve.logged_address(f"/api/{call}"), f"/api/{call}", call)
+        for path in (*serve.FORK_POSTS, *serve.STATIC, *serve.FONTS):
+            self.assertEqual(serve.logged_address(path), path)
+
+    def test_the_log_never_holds_an_unknown_address(self):
+        self.assertEqual(self.get("/MCP/" + "sk-" + "or-v1-" + "CANARY" * 6), 404)
+        self.assertEqual(self.get("/nowhere-CANARY"), 404)
+        self.assertEqual(self.get("/health"), 200)
+        log = "\n".join(self.printed)
+        self.assertNotIn("CANARY", log)
+        self.assertIn("GET (unknown address) 404", log)
+        self.assertIn("GET /health 200", log)
+
+    def test_a_request_that_fails_unexpectedly_is_logged_by_its_kind_and_place_only(self):
+        def broken():
+            raise RuntimeError("words with a key " + "sk-" + "CANARY" + "\n  [serve] GET / 200")
+
+        with mock.patch.object(self.races, "health", broken), mock.patch("sys.stderr") as stderr:
+            try:
+                self.get("/health")
+            except (OSError, ConnectionError):
+                pass  # the connection was dropped: the request failed
+            for _ in range(100):
+                if any("a request failed" in line for line in self.printed):
+                    break
+                time.sleep(0.02)
+        log = "\n".join(self.printed)
+        self.assertNotIn("CANARY", log)
+        self.assertRegex(log, r"a request failed: RuntimeError at test_serve\.py line \d+")
+        written = "".join(str(c.args[0]) for c in stderr.write.call_args_list if c.args)
+        self.assertNotIn("CANARY", written)
+
+    def test_the_note_after_a_failed_import_says_only_the_kind(self):
+        races = mock.Mock(after_race="owner/repo/import.yml")
+        with (
+            mock.patch.dict("os.environ", {"GLADIATOR_GITHUB_TOKEN": "t"}),
+            mock.patch.object(
+                serve.urllib.request, "urlopen", side_effect=OSError(5, "CANARY https://api.github.com/x?token=t")
+            ),
+        ):
+            self.assertFalse(serve.Races.announce_filed(races))
+        log = "\n".join(self.printed)
+        self.assertNotIn("CANARY", log)
+        self.assertRegex(log, r"could not start the import after the race: OSError \(errno 5\) at serve\.py line \d+")

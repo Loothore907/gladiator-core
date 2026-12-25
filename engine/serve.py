@@ -70,9 +70,11 @@ import os
 import queue
 import re
 import secrets
+import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1057,7 +1059,7 @@ class Races:
             runner.say(f"  [serve] asked {owner}/{repo} to import the new record")
             return True
         except Exception as e:  # noqa: BLE001  the race is filed either way; say why the import was not started
-            runner.say(f"  [serve] could not start the import after the race: {type(e).__name__}: {str(e)[:200]}")
+            runner.say(f"  [serve] could not start the import after the race: {error_kind(e)}")
             return False
 
     def sealed_record(self, run_id: str) -> dict:
@@ -1566,6 +1568,48 @@ STATIC = {
 # The Gladiator Bench fonts (the home page's, SIL Open Font License 1.1, licences beside them in pages/fonts/), for
 # the front page and the build page. Served from here, so neither page loads anything from anywhere else.
 FONTS = {f"/fonts/{name}": name for name in ("archivo-latin.woff2", "inter-latin.woff2", "jetbrainsmono-latin.woff2")}
+# Every address this runner answers (security, Dec 24 2026, L2): the log prints one of these as it is, or a shape below,
+# and anything else as "(unknown address)". A path is whatever a caller typed, so it can carry a key (an assistant's
+# /mcp/<key>, or the same in other capitals), an invite or words meant to look like a log line of ours.
+KNOWN_ADDRESSES = frozenset(
+    ("/", "/options", "/health", "/races", "/race", "/signin", "/robots.txt", "/api", "/mcp", "/space/download")
+    + ("/fork/tests", "/fork/job", "/fork/download")
+    + FORK_POSTS
+    + tuple(STATIC)
+    + tuple(FONTS)
+)
+KNOWN_SHAPES = re.compile(r"/api/[a-z_]{1,30}|/records/[0-9]{8}-[0-9]{6}-[0-9a-f]{6}(/operator)?")
+
+
+def logged_address(path: str) -> str:
+    """The address a request asked for, as the log may print it: known, or a stand-in."""
+    if path.startswith("/mcp/"):
+        return "/mcp/(key)"  # an assistant that can send no header carries its key in the address
+    if path in KNOWN_ADDRESSES or KNOWN_SHAPES.fullmatch(path):
+        return path
+    return "(unknown address)"
+
+
+def error_kind(e: BaseException) -> str:
+    """An error's kind and where in this engine it happened, never its own words: they can hold a key, an address or
+    whatever a request sent. A file or connection error keeps its number."""
+    number = f" (errno {e.errno})" if isinstance(getattr(e, "errno", None), int) else ""
+    frames = traceback.extract_tb(e.__traceback__) if e.__traceback__ else []
+    here = Path(__file__).resolve().parent.parent
+    ours = [f for f in frames if Path(f.filename).resolve().is_relative_to(here)]
+    where = f" at {Path(ours[-1].filename).name} line {ours[-1].lineno}" if ours else ""
+    return f"{type(e).__name__}{number}{where}"
+
+
+class Server(ThreadingHTTPServer):
+    """The runner's HTTP server. A request that fails in a way no handler caught is logged by its error's kind and
+    place only: the standard server prints the whole traceback, error words and all."""
+
+    def handle_error(self, request, client_address):
+        e = sys.exc_info()[1]
+        runner.say(f"  [serve] a request failed: {error_kind(e) if e is not None else 'unknown error'}")
+
+
 # The page loads nothing from anywhere else and may only talk to this server.
 PAGE_POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; "
@@ -1621,15 +1665,12 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
             super().end_headers()
 
         def log_message(self, fmt, *args):
-            """One short line per request: the method, the path and the status. Never a body or a query (they
-            carry codes and invites), and never anything the server could not read as a request: only a known
-            method, a path of plain characters and a number are printed."""
-            command = self.command if self.command in ("GET", "POST", "DELETE", "OPTIONS", "HEAD") else "?"
-            path = str(getattr(self, "path", "") or "").split("?")[0]
-            if path.startswith("/mcp/"):
-                path = "/mcp/(key)"  # an assistant that can send no header carries its key in the address
-            if not re.fullmatch(r"/[A-Za-z0-9_.@()/-]{0,120}", path):
-                path = "(unreadable)"
+            """One short line per request: the method, the address and the status. Never a body or a query (they
+            carry codes and invites), and never an address this runner does not answer (`logged_address`): only a
+            known method, a known address and a number are printed."""
+            command = getattr(self, "command", None)
+            command = command if command in ("GET", "POST", "DELETE", "OPTIONS", "HEAD") else "?"
+            path = logged_address(str(getattr(self, "path", "") or "").split("?")[0])
             status = next((str(a) for a in args[:2] if str(a).isdigit()), "")
             if path != "/fork/job":  # the page asks every second while a test is checked
                 runner.say(f"  [serve] {command} {path} {status}")
@@ -1844,11 +1885,11 @@ def handler_for(races: Races, forks: Forks | None = None, spaces=None, page: str
 
 def serve(
     races: Races, host: str, port: int, forks: Forks | None = None, spaces=None, page: str | None = None
-) -> ThreadingHTTPServer:
+) -> Server:
     if races.codes is None and host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("Refusing to listen beyond this machine without access codes (set GLADIATOR_RACE_CODES).")
     if page and not PAGE_ADDRESS.fullmatch(page):
         raise SystemExit(
             f"--page takes the web address of the page that races here, e.g. https://example.org/ (got {page!r})"
         )
-    return ThreadingHTTPServer((host, port), handler_for(races, forks, spaces, page))
+    return Server((host, port), handler_for(races, forks, spaces, page))
