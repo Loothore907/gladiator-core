@@ -117,7 +117,30 @@ def cmd_match(args):
         sys.exit(2)
 
 
+def no_crash_dumps() -> list[str]:
+    """Core dumps off: no core file from this process or anything it starts, and this process not dumpable.
+    Returns what could not be set."""
+    missed = []
+    try:
+        import resource  # not on Windows
+
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except (ImportError, OSError, ValueError) as e:
+        missed.append(f"core limit ({e})")
+    try:
+        import ctypes
+
+        if ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0) != 0:  # 4: PR_SET_DUMPABLE
+            missed.append(f"not dumpable (errno {ctypes.get_errno()})")
+    except (OSError, AttributeError, TypeError) as e:
+        missed.append(f"not dumpable ({e})")
+    return missed
+
+
 def cmd_serve(args):
+    missed = no_crash_dumps()  # first: before a request, and so a key, can reach this process
+    if missed and args.own_keys and sys.platform == "linux":
+        sys.exit("Not taking visitors' keys: a crash could write one to disk. Could not set: " + ", ".join(missed))
     import providers
     from engine import serve
 
