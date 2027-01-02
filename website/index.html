@@ -195,7 +195,7 @@
           <div class="pic"><svg viewBox="0 0 300 130" aria-hidden="true"><rect class="sheet" x="70" y="14" width="160" height="102" rx="10" stroke-width="2"/><g stroke-width="7" stroke-linecap="round"><path d="M92 38h70" stroke="#2f6fd0"/><path d="M92 56h96" stroke="#dd7430"/><path d="M92 74h56" stroke="#2f6fd0"/><path d="M92 92h80" stroke="#dd7430"/></g><use href="#i-seal" x="196" y="70" width="52" height="52"/></svg></div>
           <h3>Every step on the record</h3>
           <p>What each model was shown and what it did, every score, the cost and the exact API settings go into
-            one record, sealed with a SHA-256 fingerprint. A record edited afterwards fails its check.</p>
+            one record, stored with its SHA-256 fingerprint. If the record and its fingerprint stop matching, the check fails.</p>
         </article>
         <article class="step">
           <div class="pic"><svg viewBox="0 0 300 130" aria-hidden="true"><g fill="#0b3a3f"><rect x="115" y="40" width="70" height="80" rx="6"/><rect x="45" y="68" width="70" height="52" rx="6" opacity=".7"/><rect x="185" y="86" width="70" height="34" rx="6" opacity=".45"/></g><use href="#i-laurel" x="128" y="2" width="44" height="44"/><g fill="#fff" font-weight="800" text-anchor="middle"><text x="150" y="92" font-size="26">1</text><text x="80" y="104" font-size="22">2</text><text x="220" y="111" font-size="18">3</text></g></svg></div>
@@ -257,7 +257,7 @@
       <div class="pillars">
         <div><svg aria-hidden="true"><use href="#i-scale"/></svg><h3>The same conditions for both</h3><p>One world, one set of tools and settings, one budget and one judge. The settings are written into the record.</p></div>
         <div><svg aria-hidden="true"><use href="#i-cap"/></svg><h3>A cap on spend</h3><p>A model can be used only if it has a price, and a match makes no more calls once its own count reaches the dollar cap it was started with.</p></div>
-        <div><svg aria-hidden="true"><use href="#i-lock"/></svg><h3>Records that cannot be quietly edited</h3><p>Each record carries its own fingerprint, and <code>gladiator verify</code> checks a record against it.</p></div>
+        <div><svg aria-hidden="true"><use href="#i-lock"/></svg><h3>Records you can check</h3><p>Each record carries its own fingerprint, and <code>gladiator verify</code> checks a record against it.</p></div>
         <div><svg aria-hidden="true"><use href="#i-key"/></svg><h3>Answer keys in the open</h3><p>After a match on generated scenarios, Ledger publishes their answer key beside the record, so anyone can grade it again.</p></div>
       </div>
     </div>
